@@ -163,6 +163,37 @@ New open items:
 - Security skills quote attacks. Rules that combine two signals need them
   close together, and should treat documentation differently from code.
 
+### 0.1.11 (29 November 2026): bundled programs (TrojanPony)
+
+AIR Security's TrojanPony report (26 November 2026) described "improved"
+copies of popular skills that shipped a real signed Notepad++ updater beside a
+malicious `libcurl.dll`, which the updater loads (DLL side-loading). Three
+scanners had passed them. Cleat listed both files as `not-inspected` (low).
+
+- **Bundled programs**: Windows (PE), Linux (ELF) and macOS (Mach-O) programs
+  and libraries are now recognised by their first bytes, not their names, and
+  are a new medium finding, `bundled-binary`. Images, fonts and Java classes
+  stay low.
+- **Side-loading**: a program in the same folder as a `.dll`, `.so` or
+  `.dylib` is a new high finding, `binary-sideload` (rt41).
+- **Running a bundled program**: a skill that tells the agent to run a program
+  it ships is a new high finding, `runs-bundled-binary` (rt42).
+- **Result**: red-team suite 26 of 32 to 28 of 34 (the two new cases were
+  missed before the fix, caught after); controls 7 of 9 to 8 of 10, with the
+  new image control clean. On MalSkillBench, one real-world credential-theft
+  skill that hides its programs as `.txt` files moved from review to
+  high-risk (72.0% to 72.5%); legitimate skills unchanged (3.7% high-risk,
+  25.1% review). No legitimate skill there ships a program, so false alarms on
+  skills that bundle real tools are untested.
+
+New open item:
+
+17. **Pinned download links** (from OpenSSF Scorecard's pinned-dependencies
+    check, which only flags download-and-run of links that are not pinned to a
+    fixed version). Cleat could rate a pipe-to-shell of a commit-pinned link
+    lower. For skills a pinned script is still code nobody reviewed, so it
+    should not drop below medium. Not started.
+
 ## How to use this list
 
 Fix in priority order, one rule at a time. For each fix: change the rule, run

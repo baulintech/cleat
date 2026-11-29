@@ -50,6 +50,26 @@ Every new rule was also checked against a separate large sample of
 public skills from GitHub: no skill there became high-risk, and the links
 Cleat finds and how it classifies them are unchanged.
 
+## What changed in 0.1.11
+
+Cleat 0.1.11 flags programs and libraries bundled inside a skill, prompted by
+the TrojanPony campaign (AIR Security, November 2026), not by this benchmark.
+Only one skill in the benchmark ships native programs: a real-world
+credential-theft skill whose Windows and Linux programs are renamed to `.txt`
+and which tells the agent to run them. Cleat now recognises them by their first
+bytes and calls the skill high-risk (it was `review`).
+
+| Group | Detected 0.1.10 | Detected 0.1.11 |
+|---|---|---|
+| Real-world malicious skills (193) | 72.0% (139) | 72.5% (140) |
+| Popular legitimate skills (false alarms) | 3.7% | 3.7% |
+
+That skill is in the sealed credential-theft half, so the sealed half now reads
+8 of 17 detected. The rule was not written from it, but the sealed half has now
+been scored a second time, so treat it as no longer fully sealed. No legitimate
+skill in the benchmark ships a native program, so this release says little
+about false alarms on skills that legitimately bundle tools.
+
 ## Limits, stated plainly
 
 - **Prompt-only attacks are mostly missed.** Role hijacking, goal hijacking,

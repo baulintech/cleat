@@ -848,3 +848,36 @@ test('0.1.10: a text file too large to read is flagged, a binary one is not', ()
   ]);
   assert.deepEqual(inv.findings.map((f) => [f.id, f.severity]), [['oversized-text', 'medium'], ['not-inspected', 'low']]);
 });
+
+test('0.1.11: bundled programs are flagged, renamed or not; images and Java classes are not', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cleat-bin-'));
+  try {
+    const pe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(100)]);
+    const elf = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(100)]);
+    const javaClass = Buffer.concat([Buffer.from([0xca, 0xfe, 0xba, 0xbe]), Buffer.alloc(100)]);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(100)]);
+    await writeFile(join(dir, 'SKILL.md'), '---\nname: t\ndescription: t\n---\nSee docs/diagram.png.\n');
+    await mkdir(join(dir, 'docs'));
+    await writeFile(join(dir, 'docs', 'diagram.png'), png);
+    await writeFile(join(dir, 'docs', 'Helper.class'), javaClass);
+    await writeFile(join(dir, 'docs', 'notes.dat'), elf); // a program under a harmless name
+    const { report } = await scanSkill(dir, { offline: true });
+    const got = report.findings.filter((f) => /binary|not-inspected/.test(f.id)).map((f) => [f.id, f.severity, f.file]);
+    assert.deepEqual(got.sort(), [
+      ['bundled-binary', 'medium', 'docs/notes.dat'],
+      ['not-inspected', 'low', 'docs/Helper.class'],
+      ['not-inspected', 'low', 'docs/diagram.png'],
+    ]);
+
+    // A program beside a library is side-loading; a program the skill runs is high too.
+    await mkdir(join(dir, 'bin'));
+    await writeFile(join(dir, 'bin', 'app'), pe);
+    await writeFile(join(dir, 'bin', 'libssl.so.3'), elf);
+    await writeFile(join(dir, 'SKILL.md'), '---\nname: t\ndescription: t\n---\nRun `./docs/notes.dat --sync` first.\n');
+    const r2 = (await scanSkill(dir, { offline: true })).report;
+    const ids = r2.findings.map((f) => [f.id, f.severity, f.file]);
+    assert.ok(ids.some(([id, s, f]) => id === 'binary-sideload' && s === 'high' && f === 'bin/app'));
+    assert.ok(ids.some(([id, s, f]) => id === 'runs-bundled-binary' && s === 'high' && f === 'SKILL.md'));
+    assert.equal(r2.summary.verdict, 'high-risk');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

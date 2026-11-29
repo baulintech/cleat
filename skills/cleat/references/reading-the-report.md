@@ -125,7 +125,10 @@ skill ends up on your machine:
 | invisible-characters | Zero-width or direction-control characters. |
 | dynamic-url | A link whose host is built at run time and cannot be listed in advance. |
 | symlink | A symbolic link, which can pull in files from outside the skill. |
-| not-inspected | A binary or very large file. Fingerprinted but not read. |
+| binary-sideload | A program shipped in the same folder as a library it could load (high). The TrojanPony campaign used a real signed updater beside a malicious DLL. |
+| runs-bundled-binary | The skill tells the agent to run a program it ships (high). Nothing about that program has been reviewed. |
+| bundled-binary | A Windows, Linux or macOS program or library in the skill (medium). Recognised by its first bytes, so a program renamed to `.txt` is still found. |
+| not-inspected | Another binary file, such as an image or font, or a very large file. Fingerprinted but not read. |
 | long-lines | Lines longer than 64,000 characters (often minified code). Cleat reads each line in full up to that point, then reports how many characters it did not read. |
 
 In a skill's own visible text, `instruction-override` and `concealment` are

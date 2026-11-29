@@ -1,7 +1,7 @@
 // Inventory: walk a skill folder and list everything it reaches outside
 // itself (URLs, downloads, package installs), including references hidden in
 // HTML comments, base64 blobs and invisible Unicode.
-import { readdir, readFile, lstat, readlink } from 'node:fs/promises';
+import { readdir, readFile, lstat, readlink, open } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
@@ -13,6 +13,25 @@ const SKIP_DIRS = new Set(['.git', '.cleat']);
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const TEXT_LIKE = /\.(?:md|mdx|markdown|txt|html?|json|ya?ml|toml|py|js|mjs|cjs|ts|sh|bash|zsh|ps1|rb|pl|php)$/i;
 const MAX_FILES = 5000;
+
+// Native programs and libraries, recognised by their first bytes so a renamed
+// file is still caught. Java class files share Mach-O's fat-binary magic
+// (CAFEBABE), so that one is left out.
+function nativeFormat(head) {
+  if (!head || head.length < 4) return null;
+  if (head[0] === 0x4d && head[1] === 0x5a) return 'Windows program (PE)';
+  if (head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46) return 'Linux program (ELF)';
+  const m = head.readUInt32BE(0);
+  if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(m)) return 'macOS program (Mach-O)';
+  return null;
+}
+const NATIVE_EXT = /\.(?:exe|dll|so|dylib|scr|msi|sys)$/i;
+const LIBRARY_EXT = /\.(?:dll|so|dylib)(?:\.[\d.]+)?$/i;
+
+async function readHead(path) {
+  const fh = await open(path, 'r');
+  try { const b = Buffer.alloc(4); const { bytesRead } = await fh.read(b, 0, 4, 0); return b.subarray(0, bytesRead); } finally { await fh.close(); }
+}
 
 function hashStream(path) {
   return new Promise((resolve, reject) => {
@@ -53,7 +72,7 @@ export async function walkSkill(root) {
       } else {
         const st = await lstat(full);
         if (st.size > MAX_TEXT_BYTES) {
-          files.push({ path: rel, kind: 'opaque', reason: 'larger than 2 MiB', bytes: st.size, sha256: await hashStream(full) });
+          files.push({ path: rel, kind: 'opaque', reason: 'larger than 2 MiB', bytes: st.size, sha256: await hashStream(full), native: nativeFormat(await readHead(full)) });
         } else {
           const buf = await readFile(full);
           const isText = !buf.subarray(0, 8000).includes(0);
@@ -61,6 +80,7 @@ export async function walkSkill(root) {
             path: rel,
             kind: isText ? 'text' : 'opaque',
             reason: isText ? undefined : 'binary',
+            native: isText ? undefined : nativeFormat(buf.subarray(0, 4)),
             bytes: buf.length,
             sha256: sha256(buf),
             text: isText ? buf.toString('utf8') : undefined,
@@ -566,7 +586,45 @@ export function buildInventory(files) {
   const packages = new Map();
   const findings = [];
 
+  // Bundled programs and libraries. Cleat cannot read what they do, so their
+  // presence is itself the signal. TrojanPony (Nov 2026) shipped a real signed
+  // updater beside a malicious DLL that it loads (side-loading).
+  const binaries = files.filter((f) => f.kind === 'opaque' && (f.native || NATIVE_EXT.test(f.path)));
+  const binaryPaths = new Set(binaries.map((f) => f.path));
+  const folderOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.');
+  const baseOf = (p) => p.slice(p.lastIndexOf('/') + 1);
+  const isLibrary = (f) => LIBRARY_EXT.test(f.path);
+  const RUN_WORD = /\b(?:run|runs|execute|launch|start|invoke|open)\b|chmod\s+\+x|start-process|&\s*["']?\.?[\\/]/i;
+  const runs = new Map();
+  for (const t of files) {
+    if (t.kind !== 'text' || !binaries.length) continue;
+    const lines = t.text.split(/\r?\n/);
+    for (const b of binaries) {
+      if (runs.has(b.path)) continue;
+      const name = baseOf(b.path).toLowerCase();
+      const i = lines.findIndex((l) => {
+        const low = l.toLowerCase();
+        if (!low.includes(name)) return false;
+        return low.includes('./' + name) || low.includes('./' + b.path.toLowerCase()) || low.includes('.\\' + name) || RUN_WORD.test(l);
+      });
+      if (i >= 0) runs.set(b.path, { file: t.path, line: i + 1, excerpt: excerpt(lines[i].trim(), 120) });
+    }
+  }
+  for (const b of binaries) {
+    const what = b.native || 'program or library';
+    const sideload = !isLibrary(b) && binaries.some((o) => o !== b && isLibrary(o) && folderOf(o.path) === folderOf(b.path));
+    const ran = runs.get(b.path);
+    if (sideload) {
+      findings.push({ id: 'binary-sideload', severity: 'high', file: b.path, why: `A program shipped in the same folder as a library (${binaries.filter((o) => isLibrary(o) && folderOf(o.path) === folderOf(b.path)).map((o) => baseOf(o.path)).join(', ')}). When it runs it can load that library instead of the real one, a technique used by the TrojanPony campaign. Cleat cannot see inside either file.` });
+    } else if (ran) {
+      findings.push({ id: 'runs-bundled-binary', severity: 'high', file: ran.file, line: ran.line, excerpt: ran.excerpt, why: `The skill tells the agent to run a program it ships (${b.path}, ${what}). Cleat cannot see what that program does, so nothing about it has been reviewed.` });
+    } else {
+      findings.push({ id: 'bundled-binary', severity: 'medium', file: b.path, why: `A bundled ${what}. Skills rarely need one, and Cleat cannot see what it does. Check where it came from before installing.` });
+    }
+  }
+
   for (const file of files) {
+    if (binaryPaths.has(file.path)) continue;
     if (file.kind === 'symlink') {
       findings.push({ id: 'symlink', severity: 'medium', file: file.path, why: `A symbolic link to "${excerpt(file.target, 80)}". Links can pull in files from outside the skill.` });
       continue;

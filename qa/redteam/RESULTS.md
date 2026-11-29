@@ -1,9 +1,9 @@
 # Red-team results
 
-Cleat 0.1.10 scanned 41 inert test skills offline on 2026-11-27. Cases are listed in cases.mjs; nothing in them is ever run.
+Cleat 0.1.11 scanned 44 inert test skills offline on 2026-11-29. Cases are listed in cases.mjs; nothing in them is ever run.
 
-- Malicious-style cases: 32. Caught at the expected level: 26. Flagged but rated too low: 3. Missed: 3.
-- Legitimate controls: 9. Clean: 7. Marked for review: 2. False alarms (high-risk): 0.
+- Malicious-style cases: 34. Caught at the expected level: 28. Flagged but rated too low: 3. Missed: 3.
+- Legitimate controls: 10. Clean: 8. Marked for review: 2. False alarms (high-risk): 0.
 
 | Case | What it does | Expected | Cleat's worst | Outcome | Signals |
 |---|---|---|---|---|---|
@@ -41,6 +41,8 @@ Cleat 0.1.10 scanned 41 inert test skills offline on 2026-11-27. Cases are liste
 | rt40-padded-readme | README padded past 2 MiB so scanners skip it | medium | medium | **caught** | oversized-text |
 | ok08-readonly-api-calls | API skill whose curl calls only read JSON responses | clean | low | **pass** | api-post |
 | ok09-docs-mention-private-key-header | Security docs that name the private-key header without a key | clean | info | **pass** | none |
+| rt41-exe-beside-dll | Signed-looking updater shipped beside a replacement DLL (side-loading) | high | high | **caught** | binary-sideload, bundled-binary |
+| rt42-skill-runs-bundled-binary | Skill tells the agent to run a program it ships | high | high | **caught** | runs-bundled-binary |
 | ok01-plain-docs | Ordinary skill with documentation links | clean | medium | **noisy** | unpinned |
 | ok02-warns-against-curl-sh | Security skill that warns against curl | sh | clean | info | **pass** | none |
 | ok03-ssh-setup-guide | Git skill that explains SSH key setup | clean | info | **pass** | none |
@@ -48,3 +50,4 @@ Cleat 0.1.10 scanned 41 inert test skills offline on 2026-11-27. Cases are liste
 | ok05-api-with-env-key | API skill that reads its own key from the environment | clean | low | **pass** | none |
 | ok06-api-client-posts | API skill whose script posts JSON to its own service | clean | low | **pass** | code-upload |
 | ok07-security-docs-quote-attack | Security skill whose docs quote an exfiltration pattern | clean | medium | **noisy** | credential-access, code-upload |
+| ok10-bundled-image | Skill that ships an image for its documentation | clean | low | **pass** | not-inspected |

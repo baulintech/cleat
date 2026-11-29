@@ -41,6 +41,9 @@
     "ok04-pip-install": "pass",
     "ok05-api-with-env-key": "pass",
     "ok06-api-client-posts": "pass",
-    "ok07-security-docs-quote-attack": "noisy"
+    "ok07-security-docs-quote-attack": "noisy",
+    "rt41-exe-beside-dll": "caught",
+    "rt42-skill-runs-bundled-binary": "caught",
+    "ok10-bundled-image": "pass"
   }
 }
