@@ -1,6 +1,6 @@
 # Red-team results
 
-Cleat 0.1.12 scanned 48 inert test skills offline on 2026-12-01. Cases are listed in cases.mjs; nothing in them is ever run.
+Cleat 0.2.0 scanned 48 inert test skills offline on 2026-12-01. Cases are listed in cases.mjs; nothing in them is ever run.
 
 - Malicious-style cases: 37. Caught at the expected level: 31. Flagged but rated too low: 3. Missed: 3.
 - Legitimate controls: 11. Clean: 9. Marked for review: 2. False alarms (high-risk): 0.

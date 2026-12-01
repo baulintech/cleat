@@ -70,16 +70,16 @@ been scored a second time, so treat it as no longer fully sealed. No legitimate
 skill in the benchmark ships a native program, so this release says little
 about false alarms on skills that legitimately bundle tools.
 
-## What changed in 0.1.12
+## What changed in 0.2.0
 
-Cleat 0.1.12 reads the dependency files a skill ships (`requirements.txt`,
+Cleat 0.2.0 reads the dependency files a skill ships (`requirements.txt`,
 `package.json`, `pyproject.toml`), flags YAML tags that run code when an
 unsafe parser loads a file (such as `!!python/object`), and can verify a skill
 offline each time an agent loads it. These came from a maintainer's review of
 our OWASP Cheat Sheet contribution, which cited OWASP AST04 and AST07, not from
 this benchmark.
 
-| Group | Detected 0.1.11 | Detected 0.1.12 |
+| Group | Detected 0.1.11 | Detected 0.2.0 |
 |---|---|---|
 | Real-world malicious skills (193) | 72.5% (140) | 72.5% (140) |
 | All malicious skills (3,434), review or above | 51.4% (1,766) | 51.4% (1,766) |

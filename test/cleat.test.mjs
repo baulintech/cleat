@@ -882,7 +882,7 @@ test('0.1.11: bundled programs are flagged, renamed or not; images and Java clas
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('0.1.12: dependency files, unsafe YAML tags and offline verify', async () => {
+test('0.2.0: dependency files, unsafe YAML tags and offline verify', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'cleat-deps-'));
   try {
     await writeFile(join(dir, 'SKILL.md'), '---\nname: t\ndescription: t\nconfig: !!python/object/apply:os.system ["id"]\n---\nNever use `!!python/object` tags.\n');
@@ -917,7 +917,7 @@ test('0.1.12: dependency files, unsafe YAML tags and offline verify', async () =
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('0.1.12: the Claude Code hook warns at session start and blocks a changed skill mid-session', async () => {
+test('0.2.0: the Claude Code hook warns at session start and blocks a changed skill mid-session', async () => {
   const { spawnSync } = await import('node:child_process');
   const proj = await mkdtemp(join(tmpdir(), 'cleat-hook-'));
   const cli = join(process.cwd(), 'skills', 'cleat', 'scripts', 'cleat.mjs');

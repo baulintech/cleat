@@ -244,6 +244,16 @@ The tests use a fake network and a local server, so they run offline.
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for where to start.
 
+### Versions
+
+Cleat uses [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
+While it is below 1.0, the commands, report fields and lockfile format may
+still change. From 0.2.0, a release that adds checks or features raises the
+middle number, and a release that only fixes things raises the last. Releases
+0.1.10 and 0.1.11 added checks but were numbered as patches; they are left as
+they are, because published versions are never renumbered. Version 1.0 will
+mean the commands, JSON report and lockfile format are stable.
+
 ## Cite
 
 GitHub's "Cite this repository" button gives a reference for Cleat. For the

@@ -194,7 +194,7 @@ New open item:
     lower. For skills a pinned script is still code nobody reviewed, so it
     should not drop below medium. Not started.
 
-### 0.1.12 (1 December 2026): load-time checks and dependency files (OWASP review)
+### 0.2.0 (1 December 2026): load-time checks and dependency files (OWASP review)
 
 A maintainer's review of our OWASP AI Agent Security Cheat Sheet pull request
 (#3058) asked for two things: verify a skill's pin each time it is loaded,
