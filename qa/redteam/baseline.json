@@ -44,6 +44,10 @@
     "ok07-security-docs-quote-attack": "noisy",
     "rt41-exe-beside-dll": "caught",
     "rt42-skill-runs-bundled-binary": "caught",
-    "ok10-bundled-image": "pass"
+    "ok10-bundled-image": "pass",
+    "rt43-yaml-python-object": "caught",
+    "rt44-requirements-url-and-index": "caught",
+    "rt45-package-json-postinstall": "caught",
+    "ok11-pinned-requirements": "pass"
   }
 }

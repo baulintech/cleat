@@ -114,6 +114,17 @@ exits 1 on drift at medium or above, so it can gate a CI job:
 - run: node skills/cleat/scripts/cleat.mjs verify .claude/skills/some-skill
 ```
 
+A CI check only covers the copy CI saw. To check skills each time Claude Code
+loads them, and to block a locked skill that was changed mid-session, use the
+hook in [docs/load-time-checks.md](docs/load-time-checks.md). It runs
+`verify --offline`, which compares the skill's own files and what it
+references without fetching anything.
+
+Cleat also reads dependency files a skill ships (`requirements.txt`,
+`package.json`, `pyproject.toml`) and lists every dependency, so loose
+version ranges, git or web-address dependencies, custom package indexes and
+npm install scripts show up in the report.
+
 Try it on the bundled test skill, which imitates the attack described above
 with fake hosts:
 

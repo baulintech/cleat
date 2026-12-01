@@ -194,6 +194,39 @@ New open item:
     lower. For skills a pinned script is still code nobody reviewed, so it
     should not drop below medium. Not started.
 
+### 0.1.12 (1 December 2026): load-time checks and dependency files (OWASP review)
+
+A maintainer's review of our OWASP AI Agent Security Cheat Sheet pull request
+(#3058) asked for two things: verify a skill's pin each time it is loaded,
+because an installed skill can be edited between checks (AST07, Hot-Reload
+Abuse), and treat skill metadata and declared dependencies as code that can
+run before the skill is used (AST04). The same gaps applied to Cleat.
+
+- **Load-time check**: `verify --offline` now works. It compares the skill's
+  own files and what it references, without fetching anything, so it is fast
+  enough to run whenever skills load. A Claude Code hook
+  (`scripts/claude-code-hook.mjs`, see `docs/load-time-checks.md`) warns at
+  session start and blocks a changed locked skill on `ConfigChange` (exit 2).
+- **Dependency files**: `requirements.txt`, `package.json` and
+  `pyproject.toml` (PEP 621 and Poetry) are read, and every dependency is
+  listed. Loose ranges are `unpinned` (low); git and web-address dependencies
+  are medium (`git-source`, the new `url-source`); `--extra-index-url` is
+  `custom-package-index` (medium); npm lifecycle scripts are the new
+  `install-script` (medium, or low if the script only prints) (rt44, rt45).
+- **Unsafe YAML tags**: `!!python/object` and similar tags used as values are
+  the new high finding `unsafe-yaml-tag`. Prose that names the tag in
+  backticks is not flagged (rt43, control ok11).
+- **Result**: red-team suite 28 of 37 to 31 of 37 (the three new cases were
+  missed before, caught after); controls 9 of 11 in both, with the new
+  pinned-requirements control clean. MalSkillBench unchanged (72.5% of
+  real-world malicious skills high-risk, 3.7% of legitimate skills
+  high-risk, 25.1% review).
+
+Not addressed: Cleat does not make skills read-only or stop an agent loading
+a skill outside Claude Code; the docs explain how to do both by hand. The
+SessionStart hook can only warn, because Claude Code does not let that event
+block.
+
 ## How to use this list
 
 Fix in priority order, one rule at a time. For each fix: change the rule, run

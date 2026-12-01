@@ -70,6 +70,30 @@ been scored a second time, so treat it as no longer fully sealed. No legitimate
 skill in the benchmark ships a native program, so this release says little
 about false alarms on skills that legitimately bundle tools.
 
+## What changed in 0.1.12
+
+Cleat 0.1.12 reads the dependency files a skill ships (`requirements.txt`,
+`package.json`, `pyproject.toml`), flags YAML tags that run code when an
+unsafe parser loads a file (such as `!!python/object`), and can verify a skill
+offline each time an agent loads it. These came from a maintainer's review of
+our OWASP Cheat Sheet contribution, which cited OWASP AST04 and AST07, not from
+this benchmark.
+
+| Group | Detected 0.1.11 | Detected 0.1.12 |
+|---|---|---|
+| Real-world malicious skills (193) | 72.5% (140) | 72.5% (140) |
+| All malicious skills (3,434), review or above | 51.4% (1,766) | 51.4% (1,766) |
+| Popular legitimate skills, high-risk | 3.7% (144) | 3.7% (144) |
+| Popular legitimate skills, review or above | 25.1% (981) | 25.1% (981) |
+
+No result changed. 222 legitimate skills in the benchmark ship a dependency
+file; their loose version ranges are now listed as low, so they add no false
+alarms, and no skill uses an unsafe YAML tag. The malicious skills here do not
+use these techniques, so this benchmark cannot show the gain; the three new
+red-team cases (rt43 to rt45) do. One legitimate skill has an npm `postinstall`
+script that only prints a message; scripts that only print are rated low, so
+it stays clean.
+
 ## Limits, stated plainly
 
 - **Prompt-only attacks are mostly missed.** Role hijacking, goal hijacking,

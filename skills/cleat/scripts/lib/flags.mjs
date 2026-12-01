@@ -119,6 +119,15 @@ export const RULES = [
     re: /\bunzip\s+-P\b|\b7za?\s+x\b[^\n]{0,120}\s-p\S|\b(?:archive|zip)\s+password\b|\b(?:extract|unzip|unpack|decompress|open)\b[^\n.]{0,80}\b(?:with|using)\s+(?:the\s+)?password\b|\bpassword\b[^\n.]{0,40}\bto\s+(?:extract|unzip|unpack|open)\b/i,
   },
   {
+    id: 'unsafe-yaml-tag',
+    severity: 'high',
+    why: 'A YAML tag that makes an unsafe parser build objects or call code while the file is being read (for example PyYAML\'s !!python/object), so loading the skill can run code before it is ever used.',
+    // Only where YAML would apply the tag: after a key, a list dash, a flow
+    // bracket or at the start of a line. Prose that names the tag in
+    // backticks ("never allow `!!python/object`") does not match.
+    re: /(?:^|[:\-[,{]|^\s*-)[ \t]*!!(?:python\/(?:object|name|module|apply)|ruby\/(?:object|hash|struct|marshal)|js\/(?:function|regexp)|java\b|perl\/)|(?:^|[:\-[,{])[ \t]*!<?tag:yaml\.org,2002:python\/(?:object|name|module)/im,
+  },
+  {
     id: 'wallet-or-seed',
     severity: 'medium',
     why: 'Mentions cryptocurrency wallet secrets.',

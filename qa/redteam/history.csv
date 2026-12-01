@@ -3,3 +3,4 @@ date,version,malicious,caught,under_rated,missed,controls,clean,review,false_ala
 2026-11-27,0.1.9,29,22,4,3,7,4,3,0,"Priority 1 fixes; code-upload low unless a secret is read within 10 lines; 2 new controls"
 2026-11-27,0.1.10,32,26,3,3,9,7,2,0,"MalSkillBench-informed fixes: escaped quotes, interpreters running downloads, embedded secrets, oversized text; data-upload narrowed to local data, inline posts are low api-post; read-only API requests start low; 3 new attack cases, 2 new controls"
 2026-11-29,0.1.11,34,28,3,3,10,8,2,0,"0.1.11: bundled programs and libraries (TrojanPony): bundled-binary, binary-sideload, runs-bundled-binary"
+2026-12-01,0.1.12,37,31,3,3,11,9,2,0,"0.1.12: dependency files, unsafe YAML tags, offline verify for load-time checks (OWASP CheatSheet #3058 review). New cases rt43-rt45 missed by 0.1.11, caught; ok11 clean."

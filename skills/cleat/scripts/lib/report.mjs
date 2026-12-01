@@ -149,9 +149,11 @@ export function renderVerify(report, result, lock) {
   out.push(`Cleat verify for skill "${report.skill.name}"`);
   out.push(`Locked: ${lock.lockedAt}   Checked: ${report.generatedAt}`);
   out.push('');
-  const gap = result.unchecked
-    ? `Not compared: ${result.unchecked} link(s) could not be fetched this time (unreachable, reserved, templated or over a fetch limit).`
-    : null;
+  const gap = result.offline
+    ? 'Offline check: the skill\'s own files and the links and packages it references were compared. Remote content was not fetched; run verify without --offline to check it.'
+    : result.unchecked
+      ? `Not compared: ${result.unchecked} link(s) could not be fetched this time (unreachable, reserved, templated or over a fetch limit).`
+      : null;
   if (!result.changes.length) {
     out.push(gap ? 'UNCHANGED, as far as could be checked.' : 'UNCHANGED. Everything this skill points to matches what was locked.');
     if (gap) out.push(gap);

@@ -15,6 +15,7 @@ Usage:
   node cleat.mjs scan   <skill-folder>   List and check everything the skill reaches outside itself
   node cleat.mjs lock   <skill-folder>   Scan, then record what was found in a lockfile
   node cleat.mjs verify <skill-folder>   Scan again and report what changed since the lock
+                                        (with --offline: the skill's own files and references only)
 
 Options:
   --json             Print the full result as JSON instead of text
@@ -185,8 +186,11 @@ async function main() {
       : ' Run "lock" first.';
     throw new Error(`No lockfile for "${report.skill.name}" in this folder, under ${stateDir}.${hint}`);
   }
-  if (report.summary.offline) throw new Error('Cannot verify in offline mode.');
+  // Offline verify compares the skill's own files and what it references,
+  // without fetching anything. It is fast enough to run each time an agent
+  // loads skills (see docs/load-time-checks.md); remote content is not checked.
   const result = await compare(lock, report, snapshots, stateDir);
+  if (report.summary.offline) { result.offline = true; result.unchecked = 0; }
   if (args.json) {
     process.stdout.write(JSON.stringify({ lockedAt: lock.lockedAt, checkedAt: report.generatedAt, ...result, summary: report.summary }, null, 2) + '\n');
   } else {

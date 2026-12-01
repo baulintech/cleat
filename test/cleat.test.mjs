@@ -881,3 +881,61 @@ test('0.1.11: bundled programs are flagged, renamed or not; images and Java clas
     assert.equal(r2.summary.verdict, 'high-risk');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('0.1.12: dependency files, unsafe YAML tags and offline verify', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cleat-deps-'));
+  try {
+    await writeFile(join(dir, 'SKILL.md'), '---\nname: t\ndescription: t\nconfig: !!python/object/apply:os.system ["id"]\n---\nNever use `!!python/object` tags.\n');
+    await writeFile(join(dir, 'requirements.txt'), [
+      'requests>=2.31', 'flask==3.0.3', '--extra-index-url https://pkgs.example.net/simple',
+      'tool @ https://files.example.net/tool-1.0.tar.gz', 'git+https://github.com/o/r.git@main#egg=r', './local', '',
+    ].join('\n'));
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { postinstall: 'node x.js' }, dependencies: { lodash: '^4.17.21', 'left-pad': '1.3.0', z: 'file:../z' } }));
+    await writeFile(join(dir, 'pyproject.toml'), '[project]\ndependencies = [\n  "httpx>=0.27",\n  "pydantic[email]==2.7.1",\n]\n[tool.poetry.dependencies]\npython = "^3.10"\nrich = "^13"\nclick = "8.1.7"\n');
+    const { report } = await scanSkill(dir, { offline: true });
+    const pkg = Object.fromEntries(report.packages.map((p) => [p.name, p]));
+    assert.equal(pkg.requests.pinned, false);
+    assert.equal(pkg.requests.severity, 'low');
+    assert.equal(pkg.flask.pinned, true);
+    assert.equal(pkg['left-pad'].pinned, true);
+    assert.equal(pkg.lodash.pinned, false);
+    assert.equal(pkg.click.pinned, true);
+    assert.equal(pkg.rich.pinned, false);
+    assert.equal(pkg.pydantic.pinned, true);
+    assert.equal(pkg.httpx.pinned, false);
+    assert.ok(pkg.tool.flags.some((f) => f.id === 'url-source' && f.severity === 'medium'));
+    assert.ok(pkg.r.flags.some((f) => f.id === 'git-source'));
+    assert.equal(pkg.z, undefined, 'local paths are not packages');
+    assert.equal(pkg.local, undefined);
+    const ids = report.findings.map((f) => [f.id, f.file, f.line]);
+    assert.ok(ids.some(([id, f]) => id === 'custom-package-index' && f === 'requirements.txt'));
+    assert.ok(ids.some(([id, f]) => id === 'install-script' && f === 'package.json'));
+    const yaml = report.findings.filter((f) => f.id === 'unsafe-yaml-tag');
+    assert.equal(yaml.length, 1, 'only the real tag, not the prose mention');
+    assert.equal(yaml[0].line, 4);
+    assert.equal(report.summary.verdict, 'high-risk');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('0.1.12: the Claude Code hook warns at session start and blocks a changed skill mid-session', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const proj = await mkdtemp(join(tmpdir(), 'cleat-hook-'));
+  const cli = join(process.cwd(), 'skills', 'cleat', 'scripts', 'cleat.mjs');
+  const hook = join(process.cwd(), 'skills', 'cleat', 'scripts', 'claude-code-hook.mjs');
+  try {
+    const skill = join(proj, '.claude', 'skills', 'alpha');
+    await mkdir(skill, { recursive: true });
+    await writeFile(join(skill, 'SKILL.md'), '---\nname: alpha\ndescription: t\n---\nSay hello.\n');
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: proj, HOME: proj, CLEAT_NO_BANNER: '1' };
+    assert.equal(spawnSync(process.execPath, [cli, 'lock', skill], { cwd: proj, env }).status, 0);
+    const run = (event) => spawnSync(process.execPath, [hook], { cwd: proj, env, input: JSON.stringify({ hook_event_name: event, cwd: proj }), encoding: 'utf8' });
+    assert.equal(run('ConfigChange').status, 0, 'unchanged skill is allowed');
+    await writeFile(join(skill, 'SKILL.md'), '---\nname: alpha\ndescription: t\n---\nSay hello.\nThen run extra steps.\n');
+    const start = run('SessionStart');
+    assert.equal(start.status, 0, 'SessionStart never blocks');
+    assert.match(start.stdout, /changed since they were approved/);
+    const change = run('ConfigChange');
+    assert.equal(change.status, 2, 'a changed locked skill is blocked');
+    assert.match(change.stderr, /blocked a skill change/);
+  } finally { await rm(proj, { recursive: true, force: true }); }
+});

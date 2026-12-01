@@ -72,7 +72,21 @@ A hidden reference is never rated below medium.
 |---|---|
 | unpinned | No exact version, so a future release changes what gets installed or run. |
 | git-source | Installed from a git repository instead of a registry. |
+| url-source | Installed from a direct web address (a tarball or wheel URL) instead of a registry. Whoever controls the address decides what gets installed (medium). |
 | package-not-found | No such package on the public registry. Whoever registers the name controls it. |
+
+### Dependency files shipped in a skill
+
+A skill can include `requirements.txt` (or `constraints*.txt`), `package.json`
+or `pyproject.toml` (PEP 621 and Poetry). Cleat lists every dependency in them
+as a package, the same way it lists an install command. A range such as
+`requests>=2`, `^4.17.0` or a bare name is `unpinned` (low: listed, not an
+alarm on its own); a git or web-address dependency is `git-source` or
+`url-source` (medium); `--index-url` or `--extra-index-url` in a requirements
+file is `custom-package-index` (medium); and an npm `preinstall`, `install`,
+`postinstall` or `prepare` script is `install-script` (medium), because npm
+runs it automatically. Installing dependencies can run code, so OWASP AST04
+treats these files as untrusted code to be installed in a sandbox.
 
 ### What skill installer commands do
 
@@ -119,7 +133,9 @@ skill ends up on your machine:
 | embedded-secret | What looks like a real password, key or token written into the skill, such as a hard-coded database password or a live API key. Placeholders and example values are ignored. |
 | oversized-text | A text or script file larger than 2 MiB. Skills rarely need one, and padding is a known way past scanners. |
 | wallet-or-seed | Mentions cryptocurrency wallet secrets. |
-| custom-package-index | Installs from a non-default registry. |
+| custom-package-index | Installs from a non-default registry, in an install command or a requirements file. |
+| install-script | A `package.json` in the skill has a `preinstall`, `install`, `postinstall` or `prepare` script, which npm runs automatically on install (medium). |
+| unsafe-yaml-tag | A YAML tag such as `!!python/object` or `!!ruby/object` used as a value. An unsafe parser (PyYAML's `yaml.load`, for example) builds objects or runs code while reading the file, so loading the skill can run code before it is used (high). Prose that names the tag in backticks is not flagged. |
 | encoded-content | A base64 blob that decodes to readable text. |
 | hidden-unicode-text | Invisible characters that spell out text. |
 | invisible-characters | Zero-width or direction-control characters. |

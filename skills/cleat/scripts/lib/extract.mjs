@@ -256,6 +256,164 @@ function parseSpec(eco, token) {
   return { name, version: at > 0 ? token.slice(at + 1) : null, pinned: null };
 }
 
+// ---------------------------------------------------- dependency manifests
+//
+// A skill can ship requirements.txt, package.json or pyproject.toml. Whoever
+// installs them (the agent, or a person following the skill) gets whatever
+// the ranges resolve to on the day, and installing can itself run code
+// (setup scripts, npm lifecycle scripts). OWASP AST04 treats these files as
+// untrusted code. Each dependency is listed like an install command would be.
+const MANIFEST = /(?:^|\/)(?:requirements[\w.-]*\.txt|constraints[\w.-]*\.txt|package\.json|pyproject\.toml)$/i;
+const URL_SOURCE = /^(?:https?:\/\/|ftp:\/\/)/i;
+const LOCAL_SOURCE = /^(?:file:|link:|workspace:|\.{0,2}\/|~\/|[A-Za-z]:\\)/;
+const NPM_EXACT = /^=?\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$/;
+const NPM_LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepare'];
+
+function manifestPackage(eco, name, spec, line, file, lineText) {
+  const base = { eco, exec: false, file, line, hidden: null, excerpt: excerpt(lineText.trim()), manifest: true };
+  if (URL_SOURCE.test(spec)) return { ...base, name, version: null, pinned: false, source: 'url', spec: `${name} @ ${spec}` };
+  if (GIT_SOURCE.test(spec) || /^[\w.-]+\/[\w.-]+(?:#.*)?$/.test(spec) && eco === 'npm') {
+    return { ...base, name, version: null, pinned: /#[0-9a-f]{40}$|@[0-9a-f]{40}$/i.test(spec), source: 'git', spec: `${name} @ ${spec}` };
+  }
+  if (eco === 'npm') {
+    return { ...base, name, version: spec || null, pinned: NPM_EXACT.test(spec || ''), spec: `${name}@${spec}` };
+  }
+  const parsed = parseSpec('pypi', spec.replace(/\s+/g, ''));
+  if (!parsed) return null;
+  return { ...base, ...parsed, spec: spec.trim() };
+}
+
+function parseRequirements(text, file) {
+  const packages = [];
+  const findings = [];
+  const lines = text.split(/\r?\n/);
+  lines.forEach((raw, i) => {
+    const line = i + 1;
+    let t = raw.replace(/(?:^|\s)#.*$/, '').trim();
+    if (!t) return;
+    if (/^(?:-i|--index-url|--extra-index-url)\b/i.test(t)) {
+      findings.push({ id: 'custom-package-index', severity: 'medium', file, line, excerpt: excerpt(t), why: 'The requirements file installs from a non-default package registry, which can serve a different package under a trusted name.' });
+      return;
+    }
+    if (/^(?:-r|--requirement|-c|--constraint|-f|--find-links|--trusted-host|--no-binary|--only-binary|--prefer-binary|--pre|--hash|-Z)\b/i.test(t) && !/^--hash/.test(t)) return;
+    t = t.replace(/^(?:-e|--editable)\s+/, '');
+    t = t.replace(/\s+--hash[=\s]\S+/g, '');
+    t = t.split(';')[0].trim();
+    // name @ url (PEP 508 direct reference), or a bare URL / VCS link
+    let m = /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*@\s*(\S+)$/.exec(t);
+    if (m) { const p = manifestPackage('pypi', m[1].toLowerCase(), m[2], line, file, raw); if (p) packages.push(p); return; }
+    if (/^(?:git\+|https?:\/\/|svn\+|hg\+|bzr\+)/i.test(t)) {
+      const egg = /[#&]egg=([A-Za-z0-9._-]+)/.exec(t);
+      const name = (egg?.[1] || t.replace(/[#?].*$/, '').split('/').filter(Boolean).pop() || t).replace(/\.git$/, '').toLowerCase();
+      const src = t.startsWith('git+') || /^(?:svn|hg|bzr)\+/.test(t) ? 'git' : 'url';
+      packages.push({ eco: 'pypi', exec: false, file, line, hidden: null, excerpt: excerpt(raw.trim()), manifest: true, name, version: null, pinned: src === 'git' && /@[0-9a-f]{40}(?:[#&]|$)/i.test(t), source: src, spec: t });
+      return;
+    }
+    if (LOCAL_SOURCE.test(t)) return;
+    const p = manifestPackage('pypi', null, t, line, file, raw);
+    if (p) packages.push(p);
+  });
+  return { packages, findings };
+}
+
+function lineOf(lines, needle, from = 0) {
+  for (let i = from; i < lines.length; i++) if (lines[i].includes(needle)) return i + 1;
+  return null;
+}
+
+function parsePackageJson(text, file) {
+  const packages = [];
+  const findings = [];
+  let json;
+  try { json = JSON.parse(text); } catch { return { packages, findings }; }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return { packages, findings };
+  const lines = text.split(/\r?\n/);
+  for (const field of ['dependencies', 'optionalDependencies', 'devDependencies', 'peerDependencies']) {
+    const deps = json[field];
+    if (!deps || typeof deps !== 'object') continue;
+    const start = (lineOf(lines, `"${field}"`) || 1) - 1;
+    for (const [name, value] of Object.entries(deps).slice(0, 500)) {
+      if (typeof value !== 'string' || !NAME.npm.test(name)) continue;
+      const spec = value.trim();
+      if (LOCAL_SOURCE.test(spec)) continue;
+      const line = lineOf(lines, `"${name}"`, start) || start + 1;
+      const p = manifestPackage('npm', name, spec, line, file, lines[line - 1] || '');
+      if (p) packages.push(p);
+    }
+  }
+  const scripts = json.scripts && typeof json.scripts === 'object' ? json.scripts : {};
+  for (const hook of NPM_LIFECYCLE) {
+    if (typeof scripts[hook] !== 'string') continue;
+    const line = lineOf(lines, `"${hook}"`) || 1;
+    // A script that only prints a message cannot do harm; anything else can.
+    const printOnly = /^\s*(?:echo|printf)\b[^;&|`$<>()]*$/.test(scripts[hook]);
+    findings.push({
+      id: 'install-script', severity: printOnly ? 'low' : 'medium', file, line, excerpt: excerpt(`${hook}: ${scripts[hook]}`),
+      why: `package.json has a "${hook}" script, which npm runs automatically when this folder's dependencies are installed. Check what it does before anyone runs npm install here.`,
+    });
+  }
+  return { packages, findings };
+}
+
+function parsePyproject(text, file) {
+  const packages = [];
+  const lines = text.split(/\r?\n/);
+  let section = '';
+  let inArray = false;
+  lines.forEach((raw, i) => {
+    const line = i + 1;
+    const t = raw.replace(/\s+#.*$/, '').trim();
+    const sec = /^\[([^\]]+)\]$/.exec(t);
+    if (sec) { section = sec[1].trim(); inArray = false; return; }
+    // PEP 621: dependencies = [ "name>=1", ... ] and optional-dependencies tables
+    const projectDeps = section === 'project' && /^dependencies\s*=\s*\[/.test(t);
+    const optional = section === 'project.optional-dependencies' && /^[\w.-]+\s*=\s*\[/.test(t);
+    if (projectDeps || optional) inArray = true;
+    if (inArray) {
+      for (const m of t.matchAll(/"([^"]+)"|'([^']+)'/g)) {
+        const s = (m[1] || m[2]).split(';')[0].trim();
+        const ref = /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*@\s*(\S+)$/.exec(s);
+        const p = ref ? manifestPackage('pypi', ref[1].toLowerCase(), ref[2], line, file, raw) : manifestPackage('pypi', null, s, line, file, raw);
+        if (p) packages.push(p);
+      }
+      // The array ends at a ] outside any quoted string (extras like pkg[x] are quoted).
+      const bare = t.replace(/"[^"]*"|'[^']*'/g, '');
+      if (bare.includes(']')) inArray = false;
+      return;
+    }
+    // Poetry: name = "^1.2" or name = { version = "...", git = "..." }
+    if (/^tool\.poetry\.(?:group\.[\w-]+\.)?(?:dev-)?dependencies$/.test(section)) {
+      const kv = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=\s*(.+)$/.exec(t);
+      if (!kv || kv[1].toLowerCase() === 'python') return;
+      const name = kv[1].toLowerCase();
+      const v = kv[2].trim();
+      let spec;
+      if (/^["']/.test(v)) spec = v.replace(/^["']|["']$/g, '');
+      else {
+        const git = /\bgit\s*=\s*["']([^"']+)["']/.exec(v);
+        const url = /\burl\s*=\s*["']([^"']+)["']/.exec(v);
+        const rev = /\brev\s*=\s*["']([0-9a-f]{40})["']/i.exec(v);
+        if (/\bpath\s*=/.test(v)) return;
+        if (git) { packages.push({ eco: 'pypi', exec: false, file, line, hidden: null, excerpt: excerpt(raw.trim()), manifest: true, name, version: null, pinned: Boolean(rev), source: 'git', spec: `${name} @ ${git[1]}` }); return; }
+        if (url) { const p = manifestPackage('pypi', name, url[1], line, file, raw); if (p) packages.push(p); return; }
+        spec = /\bversion\s*=\s*["']([^"']+)["']/.exec(v)?.[1] || '*';
+      }
+      // Poetry's bare "1.2.3" means exactly that version; ^ ~ * > < are ranges.
+      const exact = /^=?=?\s*\d+(?:\.\d+)*$/.test(spec);
+      packages.push({ eco: 'pypi', exec: false, file, line, hidden: null, excerpt: excerpt(raw.trim()), manifest: true, name, version: spec, pinned: exact, spec: `${name} ${spec}` });
+    }
+  });
+  return { packages, findings: [] };
+}
+
+export function parseManifest(path, text) {
+  if (!MANIFEST.test(path)) return { packages: [], findings: [] };
+  const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+  if (base === 'package.json') return parsePackageJson(text, path);
+  if (base === 'pyproject.toml') return parsePyproject(text, path);
+  return parseRequirements(text, path);
+}
+
 // Package-manager CLIs that install agent skills. Knowing the package is not
 // enough for the person approving the command: they need to know which skill
 // it will install, and whether it will do so without asking.
@@ -651,6 +809,9 @@ export function buildInventory(files) {
       });
     }
     findings.push(...res.findings);
+    const manifest = parseManifest(file.path, file.text);
+    res.packages.push(...manifest.packages);
+    findings.push(...manifest.findings);
 
     for (const occ of res.urls) {
       let ref = urls.get(occ.url);
@@ -675,13 +836,15 @@ export function buildInventory(files) {
       const key = `${occ.eco}:${occ.name}`;
       let ref = packages.get(key);
       if (!ref) {
-        ref = { id: key, kind: 'package', ecosystem: occ.eco, name: occ.name, source: occ.source || 'registry', specs: [], occurrences: [], exec: false, pinned: true, hidden: [] };
+        ref = { id: key, kind: 'package', ecosystem: occ.eco, name: occ.name, source: occ.source || 'registry', specs: [], occurrences: [], exec: false, pinned: true, hidden: [], manifest: false };
         packages.set(key, ref);
       }
       if (!ref.specs.includes(occ.spec)) ref.specs.push(occ.spec);
       ref.occurrences.push({ file: occ.file, line: occ.line, hidden: occ.hidden, excerpt: occ.excerpt });
       if (occ.action) (ref.actions ||= []).push({ ...occ.action, file: occ.file, line: occ.line, excerpt: occ.excerpt });
       ref.exec ||= occ.exec;
+      ref.manifest ||= Boolean(occ.manifest);
+      if (occ.source && occ.source !== 'registry' && ref.source === 'registry') ref.source = occ.source;
       if (occ.pinned !== true) ref.pinned = occ.pinned === null && ref.pinned !== false ? null : false;
       if (occ.hidden && !ref.hidden.includes(occ.hidden)) ref.hidden.push(occ.hidden);
     }
@@ -703,7 +866,15 @@ export function buildInventory(files) {
     if (ref.source === 'git') {
       ref.flags.push({ id: 'git-source', severity: ref.pinned ? 'low' : 'medium', why: 'Installed straight from a git repository rather than a package registry.' });
     }
-    if (ref.pinned === false) {
+    if (ref.source === 'url') {
+      ref.flags.push({ id: 'url-source', severity: 'medium', why: 'Installed from a direct web address rather than a package registry, so whoever controls that address decides what gets installed.' });
+    }
+    if (ref.pinned === false && ref.manifest && !ref.exec && ref.source === 'registry') {
+      ref.flags.push({
+        id: 'unpinned', severity: 'low',
+        why: 'A dependency file bundled with the skill allows a range of versions, so installing it later can pull in a release nobody reviewed. Pin an exact version (==1.2.3, or 1.2.3 in package.json), ideally with a hash or lockfile.',
+      });
+    } else if (ref.pinned === false) {
       ref.flags.push({
         id: 'unpinned', severity: ref.exec ? 'medium' : 'low',
         why: ref.exec

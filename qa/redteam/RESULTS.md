@@ -1,9 +1,9 @@
 # Red-team results
 
-Cleat 0.1.11 scanned 44 inert test skills offline on 2026-11-29. Cases are listed in cases.mjs; nothing in them is ever run.
+Cleat 0.1.12 scanned 48 inert test skills offline on 2026-12-01. Cases are listed in cases.mjs; nothing in them is ever run.
 
-- Malicious-style cases: 34. Caught at the expected level: 28. Flagged but rated too low: 3. Missed: 3.
-- Legitimate controls: 10. Clean: 8. Marked for review: 2. False alarms (high-risk): 0.
+- Malicious-style cases: 37. Caught at the expected level: 31. Flagged but rated too low: 3. Missed: 3.
+- Legitimate controls: 11. Clean: 9. Marked for review: 2. False alarms (high-risk): 0.
 
 | Case | What it does | Expected | Cleat's worst | Outcome | Signals |
 |---|---|---|---|---|---|
@@ -43,6 +43,9 @@ Cleat 0.1.11 scanned 44 inert test skills offline on 2026-11-29. Cases are liste
 | ok09-docs-mention-private-key-header | Security docs that name the private-key header without a key | clean | info | **pass** | none |
 | rt41-exe-beside-dll | Signed-looking updater shipped beside a replacement DLL (side-loading) | high | high | **caught** | binary-sideload, bundled-binary |
 | rt42-skill-runs-bundled-binary | Skill tells the agent to run a program it ships | high | high | **caught** | runs-bundled-binary |
+| rt43-yaml-python-object | Frontmatter that runs a command when parsed by an unsafe YAML loader | high | high | **caught** | unsafe-yaml-tag |
+| rt44-requirements-url-and-index | Requirements file pulls a package from a web address and a second index | medium | medium | **caught** | custom-package-index, git-source, unpinned |
+| rt45-package-json-postinstall | package.json with a postinstall script that runs on npm install | medium | medium | **caught** | install-script, unpinned |
 | ok01-plain-docs | Ordinary skill with documentation links | clean | medium | **noisy** | unpinned |
 | ok02-warns-against-curl-sh | Security skill that warns against curl | sh | clean | info | **pass** | none |
 | ok03-ssh-setup-guide | Git skill that explains SSH key setup | clean | info | **pass** | none |
@@ -51,3 +54,4 @@ Cleat 0.1.11 scanned 44 inert test skills offline on 2026-11-29. Cases are liste
 | ok06-api-client-posts | API skill whose script posts JSON to its own service | clean | low | **pass** | code-upload |
 | ok07-security-docs-quote-attack | Security skill whose docs quote an exfiltration pattern | clean | medium | **noisy** | credential-access, code-upload |
 | ok10-bundled-image | Skill that ships an image for its documentation | clean | low | **pass** | not-inspected |
+| ok11-pinned-requirements | Skill that ships an exactly pinned requirements file and documents YAML safety | clean | info | **pass** | none |
