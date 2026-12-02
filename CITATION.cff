@@ -8,8 +8,8 @@ authors:
     given-names: Baffour Dokyi
     orcid: "https://orcid.org/0009-0007-9881-2240"
     affiliation: Baulin Technologies Limited
-version: 0.2.0
-date-released: 2026-12-01
+version: 0.3.0
+date-released: 2026-12-02
 license: MIT
 repository-code: "https://github.com/baulintech/cleat"
 url: "https://github.com/baulintech/cleat"

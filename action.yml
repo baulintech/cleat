@@ -1,0 +1,87 @@
+name: Cleat agent skill check
+description: Check AI agent skills for risky outside links, scripts and packages, and notice when they change after review.
+author: Baulin Technologies
+
+branding:
+  icon: anchor
+  color: blue
+
+inputs:
+  path:
+    description: >
+      A skill folder (the one with SKILL.md), or a folder of skills such as .claude/skills.
+      Cleat checks every skill it finds underneath. Several paths can be given, one per line.
+    required: false
+    default: .
+  command:
+    description: >
+      "scan" checks each skill now. "verify" compares each skill with the lockfile you
+      committed after reviewing it (run "cleat lock" locally first) and reports what changed.
+    required: false
+    default: scan
+  fail-on:
+    description: >
+      Fail the step at or above this severity: info, low, medium, high or critical.
+      Default: high for scan, medium for verify.
+    required: false
+    default: ''
+  offline:
+    description: Do not fetch anything. Checks the skill's own files and what they reference.
+    required: false
+    default: 'false'
+  max-fetch:
+    description: Safety limit on links fetched per skill (default 500).
+    required: false
+    default: ''
+  state-dir:
+    description: >
+      Folder holding Cleat lockfiles, relative to the repository.
+      Default is the nearest .cleat folder above each skill.
+    required: false
+    default: ''
+  annotate:
+    description: Add Cleat's findings as annotations on the files in the pull request.
+    required: false
+    default: 'true'
+
+outputs:
+  skills:
+    description: Number of skills checked.
+    value: ${{ steps.cleat.outputs.skills }}
+  failed:
+    description: Number of skills at or above the fail-on level.
+    value: ${{ steps.cleat.outputs.failed }}
+  max-severity:
+    description: The worst severity found across all skills.
+    value: ${{ steps.cleat.outputs.max-severity }}
+  report:
+    description: Path to the full JSON report, for actions/upload-artifact or later steps.
+    value: ${{ steps.cleat.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: cleat
+      shell: bash
+      # Inputs are passed as environment variables, never pasted into the
+      # script, so a crafted value cannot run commands. Cleat has no
+      # dependencies and runs on the runner's own Node.js (18 or newer).
+      env:
+        CLEAT_PATH: ${{ inputs.path }}
+        CLEAT_COMMAND: ${{ inputs.command }}
+        CLEAT_FAIL_ON: ${{ inputs.fail-on }}
+        CLEAT_OFFLINE: ${{ inputs.offline }}
+        CLEAT_MAX_FETCH: ${{ inputs.max-fetch }}
+        CLEAT_STATE_DIR: ${{ inputs.state-dir }}
+        CLEAT_ANNOTATE: ${{ inputs.annotate }}
+      run: |
+        if ! command -v node >/dev/null 2>&1; then
+          echo "::error title=Cleat::Node.js 18 or newer is needed. Add actions/setup-node before this step."
+          exit 2
+        fi
+        major="$(node -p 'process.versions.node.split(".")[0]')"
+        if [ "$major" -lt 18 ]; then
+          echo "::error title=Cleat::Node.js 18 or newer is needed (found $(node --version)). Add actions/setup-node before this step."
+          exit 2
+        fi
+        node "$GITHUB_ACTION_PATH/action/run.mjs"

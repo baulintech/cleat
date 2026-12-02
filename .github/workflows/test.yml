@@ -22,3 +22,34 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test
+
+  # Run the action from this checkout, the way a user's workflow would.
+  action:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: A clean skill passes
+        uses: ./
+        with:
+          path: test/fixtures/benign-skill
+          offline: 'true'
+      - name: A risky skill fails
+        id: risky
+        continue-on-error: true
+        uses: ./
+        with:
+          path: test/fixtures/remote-loader-skill
+          offline: 'true'
+          annotate: 'false'
+      - name: Check the risky skill was caught
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.risky.outcome }}
+          WORST: ${{ steps.risky.outputs.max-severity }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$WORST" = critical
