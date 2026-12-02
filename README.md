@@ -74,6 +74,20 @@ npx skills add https://github.com/baulintech/cleat --skill cleat -a claude-code 
 
 Or copy the `skills/cleat` folder into your agent's skills directory.
 
+## Check skills in CI
+
+```yaml
+- uses: baulintech/cleat@v0.3.0
+  with:
+    path: .claude/skills
+```
+
+Cleat checks every skill under the path on each pull request, annotates what
+it finds on the files, and fails the step at **high** or above. With
+`command: verify` it reports what changed since you reviewed and locked each
+skill. See [Cleat in GitHub Actions](docs/github-action.md) for the inputs,
+scheduled checks and pinning.
+
 ## Use it through your agent
 
 > Check the skill in ./downloads/some-skill before I install it.
