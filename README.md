@@ -200,6 +200,10 @@ Details are in [`threat-model.md`](skills/cleat/references/threat-model.md).
   means nothing was found from where Cleat stood.
 - Its red-flag rules catch well-known shapes, not every possible attack.
 - It records onward links in fetched pages but does not follow them yet.
+- Some pages change on every visit (a date, a visit counter). `verify` still
+  reports these, but labels each change (executable, wording, date or counter
+  only, cosmetic, or unclassified) so the noise is quick to check. It never
+  hides a change.
 
 Cleat complements skill scanners and sandboxes. It does not replace them.
 
