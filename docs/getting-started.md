@@ -95,6 +95,20 @@ stop a build:
 
 Change both paths to wherever your agent keeps its skills.
 
+### Check automatically with pre-commit
+
+You can also run `cleat verify` locally before each commit using [pre-commit](https://pre-commit.com/). Add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/baulintech/cleat
+    rev: v0.3.0
+    hooks:
+      - id: cleat-verify
+```
+
+By default the hook runs `--offline` and fails the commit only at `high` or above. Pass `args: [--fail-on, medium]` (or `--online`) to adjust it.
+
 ## Without an agent
 
 Cleat is a single Node.js script. Run it directly from the folder where the

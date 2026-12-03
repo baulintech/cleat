@@ -1,0 +1,7 @@
+- id: cleat-verify
+  name: cleat verify
+  description: Verify locked AI agent skills for drift before commit (offline, fails at high+ by default)
+  entry: skills/cleat/scripts/pre-commit.mjs
+  language: script
+  pass_filenames: true
+  types: [file]
