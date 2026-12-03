@@ -99,7 +99,8 @@ function itemsOf(run) {
     // annotated on the skill as a whole; an edited file is named when known.
     for (const c of r.changes ?? []) {
       const file = c.type === 'skill-files-changed' ? c.detail?.edited?.[0] ?? c.detail?.added?.[0] : undefined;
-      items.push({ severity: c.severity, title: `${c.type}: ${c.id}`, why: c.what, file });
+      const why = c.detail?.drift ? `${c.what} ${c.detail.drift.label}` : c.what;
+      items.push({ severity: c.severity, title: `${c.type}: ${c.id}`, why, file });
     }
     return items;
   }

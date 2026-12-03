@@ -148,7 +148,11 @@ node CLEAT verify "<skill folder>" --state-dir "<project folder>/.cleat" --json
 ```
 
 Exit code 1 means something drifted. Report each change with its `what` text.
-The serious ones are:
+A `remote-changed` entry also has `detail.drift.kind`, a label to help review:
+`executable`, `instruction`, `metadata` (only dates, counters or version
+numbers moved), `cosmetic` (only case or punctuation) or `unclassified`. Pass
+the label on, but never treat `metadata` or `cosmetic` as safe to ignore: the
+person still decides. The serious ones are:
 
 - `remote-changed` on a link the skill runs or downloads
 - any change with `detail.newFlags` (the new content contains red flags the old

@@ -166,10 +166,12 @@ export function renderVerify(report, result, lock) {
   for (const c of result.changes) {
     out.push('', `${TAG(c.severity)}${c.type}  ${excerpt(c.id, 200)}`);
     out.push(`      - ${c.what}`);
+    if (c.detail?.drift) out.push(`      kind: ${c.detail.drift.label}`);
     for (const flag of c.detail?.newFlags || []) {
       out.push(`      new red flag ${flag.id}: ${flag.why}`);
       if (flag.excerpt) out.push(quote(flag.excerpt));
     }
+    for (const line of c.detail?.diff?.removedSample || []) out.push(`      removed  ${quote(line).trim()}`);
     for (const line of c.detail?.diff?.addedSample || []) out.push(`      added  ${quote(line).trim()}`);
   }
   if (gap) out.push('', gap);

@@ -127,9 +127,71 @@ async function diffAgainstSnapshot(stateDir, key, id, current) {
   const now = current.slice(0, SNAPSHOT_CAP).split('\n');
   const after = new Set(now);
   const added = now.filter((line) => !before.has(line));
-  let removed = 0;
-  for (const line of before) if (!after.has(line)) removed++;
-  return { added: added.length, removed, addedSample: added.slice(0, 8).map((l) => excerpt(l, 200)) };
+  const removed = [...before].filter((line) => !after.has(line));
+  return {
+    added: added.length,
+    removed: removed.length,
+    addedSample: added.slice(0, 8).map((l) => excerpt(l, 200)),
+    removedSample: removed.slice(0, 8).map((l) => excerpt(l, 200)),
+    // Kept out of the report; used only to label the change.
+    _lines: { added: added.slice(0, DRIFT_LINE_CAP), removed: removed.slice(0, DRIFT_LINE_CAP), capped: added.length > DRIFT_LINE_CAP || removed.length > DRIFT_LINE_CAP },
+  };
+}
+
+// ---------------------------------------------------------------- drift labels
+//
+// A label says what kind of change this looks like, to make review quicker.
+// It never lowers the severity and never hides a change: a page that only
+// moved a date is still reported, just marked as such. When unsure, the
+// label is "unclassified".
+
+const DRIFT_LINE_CAP = 400;
+const MONTHS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g;
+const MONTH_ONE = new RegExp(MONTHS.source);
+const DAYS = /\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\b/g;
+const AGO = /\b(?:\d+|an?|one)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b/g;
+// Lines that run or install something. Checked on both sides of the change.
+const COMMAND = /(?:^|[\s`$(;|&])(?:curl|wget|bash|sh|zsh|python3?|node|npx|npm|pnpm|yarn|pip3?|uv|go|cargo|brew|apt(?:-get)?|chmod|sudo|eval|iex|powershell|pwsh|invoke-expression|irm|iwr)\b|\|\s*(?:ba|z)?sh\b|^#!/;
+
+// Red flags that mean something now runs.
+const RUN_FLAGS = new Set(['pipe-to-shell', 'download-into-shell', 'decode-and-run', 'powershell-download-run', 'reverse-shell', 'persistence']);
+
+const metaMask = (line) => line.toLowerCase().replace(AGO, 'T').replace(MONTHS, 'M').replace(DAYS, 'D').replace(/\d+/g, '#');
+const cosmeticMask = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+function sameMultiset(a, b) {
+  if (a.length !== b.length) return false;
+  const count = new Map();
+  for (const x of a) count.set(x, (count.get(x) || 0) + 1);
+  for (const x of b) {
+    const n = count.get(x);
+    if (!n) return false;
+    count.set(x, n - 1);
+  }
+  return true;
+}
+
+export const DRIFT_LABELS = {
+  executable: 'Executable content change: something the agent runs or installs is different.',
+  instruction: 'Wording change: the text the agent reads now says something different.',
+  metadata: 'Looks like a date, counter or version number only. Check it, then re-lock.',
+  cosmetic: 'Looks cosmetic: only case or punctuation changed. Check it, then re-lock.',
+  unclassified: 'Unclassified change: Cleat could not tell what kind of change this is. Review it.',
+};
+
+// Exported for tests.
+export function classifyDrift({ usage, newFlags = [], newHosts = [], diff }) {
+  const lines = diff?._lines;
+  const changed = lines ? [...lines.added, ...lines.removed] : [];
+  if (usage === 'execute' || newFlags.some((f) => RUN_FLAGS.has(f.id)) || changed.some((l) => COMMAND.test(l))) return 'executable';
+  // Any other new red flag or new onward link is a change in meaning, whatever the diff looks like.
+  if (newFlags.length || newHosts.length) return usage === 'download' ? 'executable' : 'instruction';
+  if (!lines || lines.capped) return 'unclassified';
+  if (!lines.added.length && !lines.removed.length) return 'unclassified'; // reordered or repeated lines
+  if (lines.added.length && changed.every((l) => /\d/.test(l) || MONTH_ONE.test(l.toLowerCase()))
+      && sameMultiset(lines.added.map(metaMask), lines.removed.map(metaMask))) return 'metadata';
+  if (sameMultiset(lines.added.map(cosmeticMask), lines.removed.map(cosmeticMask))) return 'cosmetic';
+  return usage === 'download' ? 'executable' : 'instruction';
 }
 
 const BY_USAGE = { execute: 'high', download: 'high', instruction: 'medium', mention: 'low' };
@@ -216,7 +278,10 @@ export async function compare(lock, report, snapshots, stateDir) {
       if (newFlags.length) parts.push(`New red flags: ${newFlags.map((f) => f.id).join(', ')}.`);
       if (newHosts.length) parts.push(`Now links onward to: ${newHosts.slice(0, 5).map((h) => excerpt(h, 60)).join(', ')}.`);
       if (diff) parts.push(`${diff.added} line(s) added, ${diff.removed} removed.`);
+      const kind = classifyDrift({ usage: ref.usage, newFlags, newHosts, diff });
+      if (diff) delete diff._lines;
       push(id, 'remote-changed', severity, parts.join(' '), {
+        drift: { kind, label: DRIFT_LABELS[kind] },
         newFlags: newFlags.map((f) => ({ id: f.id, severity: f.severity, why: f.why, excerpt: f.excerpt })),
         newOnwardHosts: newHosts,
         diff,
