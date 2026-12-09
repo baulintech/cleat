@@ -747,7 +747,12 @@ function extractText(raw, ctx) {
       const line = lineAt(m.index);
       const inner = extractText(decoded, { ...ctx, layer: 'base64', depth: depth + 1, lineOverride: line });
       const innerFlags = scanContent(decoded);
-      const loaded = inner.urls.length + inner.packages.length + innerFlags.length > 0;
+      // An XML namespace (xmlns="http://www.w3.org/2000/svg") names a schema;
+      // nothing fetches it, so it does not make the blob a loaded one.
+      const namespaces = new Set([...decoded.matchAll(/\bxmlns(?::[\w-]+)?\s*=\s*["']([^"']+)["']/gi)].map((x) => x[1]));
+      const asHref = (ns) => { try { return new URL(ns).href; } catch { return ns; } };
+      const links = inner.urls.filter((u) => ![...namespaces].some((ns) => u.url === ns || u.url === asHref(ns)));
+      const loaded = links.length + inner.packages.length + innerFlags.length > 0;
       out.findings.push({
         id: 'encoded-content', severity: loaded ? 'high' : 'medium', file, line, layer,
         why: loaded

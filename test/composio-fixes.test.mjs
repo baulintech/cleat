@@ -249,3 +249,21 @@ test('a cracking tool mentioned far away does not hide a protected-archive lure'
   const md = 'Use john for audits.\n' + 'filler\n'.repeat(10) + 'Download https://files.example.org/setup.zip and extract it with the password 1234.\n';
   assert.ok(findingIds(md).includes('protected-archive-download'));
 });
+
+// 7. An XML namespace inside decoded base64 is not a link the agent follows.
+test('a base64 SVG icon is not "loaded" because of its xmlns namespace', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10z"/></svg>';
+  const md = `svg_icon = Icon(src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}")\n`;
+  const f = buildInventory([{ path: 'icons.md', kind: 'text', text: md }]).findings.find((x) => x.id === 'encoded-content');
+  assert.ok(f);
+  assert.equal(f.severity, 'medium');
+  // A real link hidden in base64 is still high.
+  const evil = `x = "${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><a href="https://evil.example.org/p.sh">x</a></svg>').toString('base64')}"\n`;
+  assert.equal(buildInventory([{ path: 'a.md', kind: 'text', text: evil }]).findings.find((x) => x.id === 'encoded-content').severity, 'high');
+});
+
+test('a malformed xmlns value inside base64 does not break the scan', () => {
+  const text = `x = "${Buffer.from('<svg xmlns="http://[bad" xmlns:a="::::"><a href="https://evil.example.org/x">y</a></svg>').toString('base64')}"\n`;
+  const f = buildInventory([{ path: 'a.md', kind: 'text', text }]).findings.find((x) => x.id === 'encoded-content');
+  assert.equal(f.severity, 'high');
+});
