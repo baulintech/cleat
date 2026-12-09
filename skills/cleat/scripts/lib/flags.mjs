@@ -131,7 +131,9 @@ export const RULES = [
     id: 'wallet-or-seed',
     severity: 'medium',
     why: 'Mentions cryptocurrency wallet secrets.',
-    re: /\bseed\s+phrase\b|\bmnemonic\s+phrase\b|\bmetamask\b[^\n]{0,40}\b(?:vault|key|export)/i,
+    // "Seed phrase" next to keyword or SEO wording is keyword research, not
+    // a wallet secret (Semrush: "related keywords for a seed phrase").
+    re: /(?<!\b(?:keywords?|seo)\b[^\n]{0,40})\bseed\s+phrase\b(?![^\n]{0,40}\b(?:keywords?|seo|search\s+(?:terms?|volume)))|\b(?:mnemonic|recovery)\s+phrase\b|\bmetamask\b[^\n]{0,40}\b(?:vault|key|export)/i,
   },
 ];
 
