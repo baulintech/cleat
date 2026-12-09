@@ -485,6 +485,9 @@ function parseInstalls(segment, prose) {
       let takeNext = false;
       for (let ti = 0; ti < tokens.length; ti++) {
         const raw = tokens[ti];
+        // An unquoted word starting with '#' opens a shell comment: the
+        // command ends there (`pip install composio # Python`).
+        if (raw.startsWith('#')) break;
         let token = raw.replace(/^["']|["',.;:)]+$/g, '');
         if (skipNext) { skipNext = false; continue; }
         if (token.startsWith('-') && !takeNext) {
