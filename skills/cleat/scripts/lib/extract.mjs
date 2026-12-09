@@ -852,6 +852,7 @@ export function buildInventory(files) {
       const quoted = LOCAL_DOWNGRADE[f.id];
       findings.push({
         id: f.id, severity: quoted || f.severity, file: file.path, line: f.samples[0]?.line, count: f.count, excerpt: f.samples[0]?.excerpt,
+        ...(f.id === 'possible-exfiltration' && f.samples[1] ? { also: { line: f.samples[1].line, excerpt: f.samples[1].excerpt } } : {}),
         why: quoted ? `${f.why} Skills that warn about attacks sometimes quote such phrases, so check which this is.` : f.why,
       });
     }

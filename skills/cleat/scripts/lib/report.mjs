@@ -139,6 +139,10 @@ export function renderScan(report, { minSeverity = 'info' } = {}) {
       out.push('', `${TAG(f.severity)}${f.id}  ${f.file}${f.line ? `:${f.line}` : ''}${f.layer ? ` (inside ${f.layer})` : ''}${f.count > 1 ? `  x${f.count}` : ''}`);
       out.push(`      - ${f.why}`);
       if (f.excerpt) out.push(quote(f.excerpt));
+      if (f.also) {
+        out.push(`      and at line ${f.also.line}:`);
+        out.push(quote(f.also.excerpt));
+      }
     }
   }
 

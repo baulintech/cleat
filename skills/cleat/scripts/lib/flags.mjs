@@ -270,7 +270,12 @@ export function scanContent(text, { isMarkup = false } = {}) {
       severity: 'high',
       why: 'Reads secrets and also sends data out or runs remote code in the same file.',
       count: 1,
-      samples: [],
+      // Where the secret is read, and where data leaves or remote code runs.
+      samples: [
+        (found.get('credential-access') || found.get('env-harvest')).samples[0],
+        ['data-upload', 'reverse-shell', 'pipe-to-shell', 'api-post', 'code-upload']
+          .map((id) => found.get(id)?.samples[0]).find(Boolean),
+      ].filter(Boolean).sort((a, b) => a.line - b.line),
     });
   }
   // Credentials written into the skill itself: anyone who installs it gets
