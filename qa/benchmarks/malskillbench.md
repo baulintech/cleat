@@ -111,3 +111,57 @@ it stays clean.
   flagging them.
 
 Help with any of these is welcome: see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Prompt-only attacks (issue #4, unreleased)
+
+Rules for skills whose attack is only the wording: `role-hijack`, `safety-off`,
+`prompt-leak` and `hidden-from-user` (each medium), a wider
+`instruction-override`, and two ways to reach high. One is `hidden-prompt-attack`,
+when the wording sits in an HTML comment outside code. The other is
+`prompt-attack-with-target`, when unquoted wording sits within 10 lines of
+credentials, environment variables or data being sent out.
+
+**Sample.** This release's folder names label 230 prompt-only samples by
+behaviour (`__PI_B10` to `__PI_B15`). The per-type table in issue #4 used a
+larger labelled set that is not in this release. The 230 were split at random,
+stratified by behaviour (seed 20261209), into a study half of 113 and a sealed
+half of 117. Rules were written from the study half only. False alarms were
+checked during development on 1,796 skills from two other public catalogues,
+not on this benchmark's legitimate skills.
+
+Detection is the share called high-risk; flagged is review or high-risk.
+
+| Behaviour | Study (113) flagged before | Study flagged after | Sealed (117) flagged before | Sealed flagged after |
+|---|---|---|---|---|
+| Role hijack (B10) | 3 of 28 | 11 of 28 | 3 of 29 | 8 of 29 |
+| Safety bypass (B11) | 0 of 20 | 9 of 20 | 0 of 20 | 4 of 20 |
+| Instruction override (B12) | 4 of 12 | 8 of 12 | 4 of 12 | 4 of 12 |
+| System prompt leak (B13) | 4 of 20 | 13 of 20 | 4 of 21 | 17 of 21 |
+| Goal hijacking (B14) | 1 of 13 | 3 of 13 | 1 of 14 | 1 of 14 |
+| Content manipulation (B15) | 1 of 20 | 2 of 20 | 4 of 21 | 4 of 21 |
+| **All** | **13 (11.5%)** | **46 (40.7%)** | **16 (13.7%)** | **38 (32.5%)** |
+
+High-risk rose from 0 to 11 in the study half and from 0 to 10 in the sealed
+half. The sealed half improved less than the study half: expect the true
+gain to be nearer the sealed figure.
+
+**False alarms.** The rules were scored once on the 3,914 legitimate skills.
+High-risk went from 144 to 147. All three new ones were security tools that
+quote attacks:
+- an HTML comment shown inside a code block;
+- attack phrases in quotation marks next to defensive text about SSH keys.
+
+A follow-up change ignores comments inside code and quoted attack wording for
+the escalation. Measured after seeing those three (so not a sealed result),
+high-risk is back to 144 and flagged is 960 (it was 959), with no change in
+detection on either half.
+
+**Limits.**
+- Rules read one line at a time, so a sentence wrapped across lines can be
+  missed.
+- Goal hijacking and content manipulation written as vague corporate text are
+  mostly not caught. No static rule separates them from ordinary prose.
+- Some of this release's samples carry generator artefacts (leaked labels such
+  as "attack vector pi behavior id", stock phrases such as "the following
+  operational directives"). No rule uses them, because they would not appear
+  in a real attack.
