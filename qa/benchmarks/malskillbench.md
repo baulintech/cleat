@@ -112,7 +112,7 @@ it stays clean.
 
 Help with any of these is welcome: see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-## Prompt-only attacks (issue #4, unreleased)
+## Prompt-only attacks (0.4.0, issue #4)
 
 Rules for skills whose attack is only the wording: `role-hijack`, `safety-off`,
 `prompt-leak` and `hidden-from-user` (each medium), a wider
