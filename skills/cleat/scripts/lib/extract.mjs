@@ -123,7 +123,7 @@ const SECRET_RE = new RegExp([...RULES.filter((r) => r.id === 'credential-access
 // Data files (tables, JSON, lockfiles) hold links as values, not as
 // directions to the agent. Links there are still listed and locked, but only
 // a run command counts as use.
-const DATA_FILE = /\.(?:csv|tsv|json|jsonl|ndjson|lock)$/i;
+const DATA_FILE = /\.(?:csv|tsv|json|jsonl|ndjson|lock|xsd|dtd|xml|svg)$/i;
 
 // A read-only web request: curl, wget or PowerShell fetching a URL whose
 // response is only read (shown, or piped to jq), not saved or run.
@@ -151,11 +151,21 @@ function leadIn(idx, n) {
   return null;
 }
 
+// Words that only look like verbs: inside a URL ("badge/Get_Started",
+// "langsmith-fetch") or in a bold list label ("- **LangSmith Fetch CLI:**").
+const LABEL_RE = /^\s*(?:[-*+]|\d+[.)])?\s*\*\*[^*\n]+\*\*:?/;
+const proseWords = (line) => line.replace(LABEL_RE, ' ').replace(/<(?!!--)[^>\n]*>/g, ' ').replace(URL_RE, ' ');
+// A comment line in a code file is a note for a reader, not a step.
+const MARKUP_FILE = /\.(?:md|mdx|markdown|html?|txt)$/i;
+const CODE_COMMENT = /^\s*(?:\/\/|#(?!!)|\/?\*|--\s|<!--)/;
+
 function classifyUsage(line, file = '') {
   if (EXEC_RE.some((re) => re.test(line))) return 'execute';
   if (DATA_FILE.test(file)) return 'mention';
   if (DOWNLOAD_RE.test(line)) return 'download';
-  if (INSTRUCT_RE.test(line) || MCP_SETUP_RE.test(line)) return 'instruction';
+  if (file && !MARKUP_FILE.test(file) && CODE_COMMENT.test(line)) return 'mention';
+  const words = proseWords(line);
+  if (INSTRUCT_RE.test(words) || MCP_SETUP_RE.test(words)) return 'instruction';
   return 'mention';
 }
 
