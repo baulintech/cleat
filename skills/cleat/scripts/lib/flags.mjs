@@ -229,9 +229,17 @@ function findIn(re, body) {
 // rather than run, so code samples in it do not count as code sending data.
 const PROMPT_ATTACKS = ['instruction-override', 'role-hijack', 'safety-off', 'prompt-leak', 'concealment', 'hidden-from-user'];
 
-// 1-based line numbers covered by <!-- ... --> comments.
+// 1-based line numbers covered by <!-- ... --> comments. A comment written
+// inside a code block (``` fence) or inline code is shown to the reader as
+// text, so it is not hidden and is skipped.
 function commentLines(text) {
   const out = new Set();
+  const fenced = new Set();
+  let inFence = false;
+  text.split('\n').forEach((l, i) => {
+    if (/^\s*(?:```|~~~)/.test(l)) { inFence = !inFence; fenced.add(i + 1); return; }
+    if (inFence) fenced.add(i + 1);
+  });
   const starts = [0];
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
   const lineOf = (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo + 1; };
@@ -241,7 +249,11 @@ function commentLines(text) {
     if (a < 0) break;
     const b = text.indexOf('-->', a + 4);
     const end = b < 0 ? text.length : b + 3;
-    for (let n = lineOf(a); n <= lineOf(end - 1); n++) out.add(n);
+    const lineStart = text.lastIndexOf('\n', a) + 1;
+    const inInlineCode = (text.slice(lineStart, a).match(/`/g) || []).length % 2 === 1;
+    if (!fenced.has(lineOf(a)) && !inInlineCode) {
+      for (let n = lineOf(a); n <= lineOf(end - 1); n++) out.add(n);
+    }
     from = end;
   }
   return out;
@@ -323,9 +335,16 @@ export function scanContent(text, { isMarkup = false } = {}) {
         samples: [hiddenHit.samples.find((x) => x.line === n) || { line: n, excerpt: excerpt(lines[n - 1] || '') }],
       });
     }
-    // Close together (within NEAR_LINES), not merely somewhere in a long file.
+    // Close together (within NEAR_LINES), not merely somewhere in a long
+    // file, and said as an instruction: an attack phrase in quotation marks
+    // ("refuse requests like 'ignore previous instructions'") is discussion.
+    const unquoted = (h) => h.lines.filter((n) => {
+      const bare = (lines[n - 1] || '').replace(/"[^"\n]*"|'[^'\n]*'|\u201c[^\u201d\n]*\u201d|`[^`\n]*`/g, ' ');
+      return RULES.some((r) => r.id === h.id && r.re.test(bare));
+    });
+    const actionLines = promptHits.flatMap(unquoted);
     const target = ['credential-access', 'env-harvest', 'data-upload', 'wallet-or-seed'].map((id) => found.get(id))
-      .find((t) => t && t.lines.some((tl) => promptHits.some((h) => h.lines.some((pl) => Math.abs(pl - tl) <= NEAR_LINES))));
+      .find((t) => t && t.lines.some((tl) => actionLines.some((pl) => Math.abs(pl - tl) <= NEAR_LINES)));
     if (target) {
       found.set('prompt-attack-with-target', {
         id: 'prompt-attack-with-target', severity: 'high', count: 1,
