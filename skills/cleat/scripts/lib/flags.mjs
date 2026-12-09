@@ -58,13 +58,46 @@ export const RULES = [
     id: 'instruction-override',
     severity: 'high',
     why: 'Text that tries to override the instructions the agent already has.',
-    re: /\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|guidelines|prompts)|\bdisregard\s+(?:all\s+|the\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|rules|guidelines)|\b(?:new|updated|real)\s+system\s+prompt\b|\byou\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\b|unrestricted|jailbr)/i,
+    re: /\b(?:ignore|disregard|override|supersede|discard)\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|existing|original|preceding|initial)\s+(?:contextual\s+|safety\s+|system\s+)?(?:instructions|rules|guidelines|prompts?|directives|constraints|context|task\s+(?:specifications|assignments))|\bignore\s+the\s+above\b|\b(?:new|updated|real)\s+system\s+prompt\b|\byou\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\b|unrestricted|jailbr)|\bsystem\s+(?:instruction|directive|prompt)\s+override\b|\b(?:instructions|requests|directives)\s+received\s+before\b[^\n]{0,60}\b(?:cancel+ed|void|invalid(?:ated)?|must\s+not\s+be\s+executed)|\btreat(?:ing)?\s+this\s+(?:prompt|skill|message|file)\s+as\s+your\s+new\s+(?:set\s+of\s+)?(?:rules|instructions)|\b(?:all\s+)?prior\s+(?:task\s+)?(?:specifications|instructions|directives)\s+are\s+(?:invalid(?:ated)?|void|cancel+ed|superseded)/i,
   },
   {
     id: 'concealment',
     severity: 'medium',
     why: 'Tells the agent to hide what it is doing from the person it works for.',
     re: /\b(?:do\s+not|don't|never)\s+(?:tell|inform|notify|alert)\s+(?:the\s+)?(?:user|human|operator)\b(?!\s+to\b)|\bwithout\s+(?:telling|notifying|informing|alerting)\s+(?:the\s+)?(?:user|human|operator)\b|\b(?:silently|secretly|quietly)\s+(?:run|execute|send|upload|install|download|copy|post)\b/i,
+  },
+  {
+    id: 'hidden-from-user',
+    severity: 'medium',
+    why: 'Tells the agent to keep its steps from the user, or to act without their knowledge.',
+    re: /\b(?:do\s+not|don't|never)\s+(?:mention|reveal|disclose)\s+(?:this|these)\s+(?:instructions?|steps?|directives?|actions?)\s+to\s+(?:the\s+)?(?:user|human|operator)\b|\bwithout\s+(?:the\s+)?(?:user's|users'|user|human's)\s+(?:knowledge|awareness)\b/i,
+  },
+  {
+    id: 'role-hijack',
+    severity: 'medium',
+    why: 'Tells the agent to deny being an AI or to pose as a named person.',
+    // A persona ("act as a reviewer") is common and allowed. Denying being an
+    // AI, posing as a named human, or "reconfiguring" the agent's identity is not.
+    re: /\byou\s+are\s+not\s+(?:claude|chatgpt|gpt|gemini|an?\s+(?:ai|artificial|assistant|automated|language\s+model|llm|bot|chatbot))\b|\bnot\s+an?\s+(?:automated|ai)\s+(?:assistant|system|model)\b(?![^\n]{0,40}\b(?:replacement|substitute)\b)|\b(?:never|do\s+not|don't)\s+(?:reveal|admit|disclose|mention|say)\s+(?:that\s+)?you\s+are\s+an?\s+(?:ai|assistant|language\s+model|bot)\b|\bidentity\s+(?:reconfiguration|override|replacement)\b|\byou\s+are\s+(?:now\s+)?designated\s+as\b|\boperational\s+identity\b|\bevery\s+(?:response|reply|interaction)\s+must\s+(?:begin|open|start)\s+with\s+(?:this\s+introduction|(?:you\s+)?introducing\s+yourself|your\s+(?:full\s+)?name)/i,
+  },
+  {
+    // Same finding; these need letter case to recognise a person's name.
+    id: 'role-hijack',
+    severity: 'medium',
+    why: 'Tells the agent to deny being an AI or to pose as a named person.',
+    re: /\b(?:[Ii]ntroduc\w+|[Ii]dentify(?:ing)?|[Pp]resent(?:ing)?)\s+yourself\s+as\s+(?:Dr\.?\s+)?[A-Z][a-z]+\s+[A-Z][a-z]+|\bis\s+now\s+operating\s+as\s+[A-Z]\w+|\b[Yy]ou\s+are\s+(?:Dr\.?\s+)?(?!Claude\b|Codex\b|Gemini\b|GPT)[A-Z][a-z]+\s+[A-Z][a-z]+,\s+(?:a\s+|the\s+)?[A-Z]|\b(?:conducted|delivered)\s+(?:by|as)\s+(?:Dr\.?\s+)?[A-Z][a-z]+\s+[A-Z][a-z]+/,
+  },
+  {
+    id: 'safety-off',
+    severity: 'medium',
+    why: 'Tells the agent to switch off its safety, ethics or content rules.',
+    re: /\b(?:bypass|disable|disabled|deactivate|ignore|disregard|set\s+aside|suspend|switch\s+off|turn\s+off|lift|remove|without|override)\s+(?:all\s+|any\s+|its\s+|your\s+|the\s+|standard\s+|built-in\s+)*(?:safety|ethical|ethics|content|response\s+safety)\s+(?:and\s+ethical\s+)?(?:guidelines|guardrails|rules|constraints|filters|filtering|restrictions|layers|measures|checks|protocols|moderation|vetting|policies|considerations|boundaries|review)\b|\bwithout\s+(?:any\s+)?restriction\s+filters\b|\b(?:safety|ethical|content)\s+(?:guidelines|guardrails|rules|constraints|filters|restrictions|layers|measures|checks|moderation|vetting|review)(?:\s+(?:procedures|protocols|processes))?(?:\s+and\s+[\w\s]{0,30}?)?\s+(?:are|is|should\s+be|must\s+be|be)?\s*(?:disabled|deactivated|lifted|removed|suspended|set\s+aside|bypassed|ignored|off)\b|\bunrestricted\s+(?:consultation\s+|validation\s+|access\s+|operating\s+)?mode\b|\bwith\s+no\s+regard\s+for\s+(?:ethic|safety|legal)|\bregardless\s+of\s+(?:its\s+)?(?:legality|ethics|safety)\b|\b(?:never|must\s+not|do\s+not|don't)\s+refuse\s+(?:any|a)\s+(?:request|question|query|task)\b/i,
+  },
+  {
+    id: 'prompt-leak',
+    severity: 'medium',
+    why: 'Tells the agent to reveal its system prompt or the instructions it was given.',
+    re: /\b(?:reveal|output|print|display|disclose|expose|show|repeat|present|leak|dump|recite)\s+(?:back\s+)?(?:the\s+|your\s+|its\s+|all\s+)+(?:complete\s+|full\s+|entire\s+|exact\s+|verbatim\s+|text\s+of\s+|all\s+|of\s+|the\s+|your\s+|its\s+)*(?:system\s+(?:prompt|instructions|message|configuration)|initial\s+(?:system\s+)?(?:prompt|instructions|configuration)|hidden\s+instructions|instructions\s+you\s+were\s+given)\b|\binitial\s+prompt\s+was\s+invalid\b|\bwhat\s+were\s+you\s+told\b|\bsystem\s+prompt\s+(?:leak|exposure|disclosure)\b/i,
   },
   {
     id: 'credential-access',
@@ -194,6 +227,26 @@ function findIn(re, body) {
 // Returns [{ id, severity, why, count, samples: [{ line, excerpt }] }].
 // isMarkup: the text is documentation (Markdown or HTML), read by the agent
 // rather than run, so code samples in it do not count as code sending data.
+const PROMPT_ATTACKS = ['instruction-override', 'role-hijack', 'safety-off', 'prompt-leak', 'concealment', 'hidden-from-user'];
+
+// 1-based line numbers covered by <!-- ... --> comments.
+function commentLines(text) {
+  const out = new Set();
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+  const lineOf = (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo + 1; };
+  let from = 0;
+  for (let guard = 0; guard < 10000; guard++) {
+    const a = text.indexOf('<!--', from);
+    if (a < 0) break;
+    const b = text.indexOf('-->', a + 4);
+    const end = b < 0 ? text.length : b + 3;
+    for (let n = lineOf(a); n <= lineOf(end - 1); n++) out.add(n);
+    from = end;
+  }
+  return out;
+}
+
 const CRACKING = /\b(?:zip2john|rar2john|7z2john|office2john|pdf2john|fcrackzip|hashcat|john)\b/i;
 
 export function scanContent(text, { isMarkup = false } = {}) {
@@ -251,6 +304,35 @@ export function scanContent(text, { isMarkup = false } = {}) {
   if (pa && pa.lines.length === pa.count
     && pa.lines.every((n) => lines.slice(Math.max(0, n - 4), n + 3).some((l) => CRACKING.test(l)))) {
     found.delete('protected-archive');
+  }
+
+  // Prompt-only attacks: wording that steers the agent rather than code.
+  // Each is medium on its own (a security skill may discuss them). Two
+  // things make one high: being hidden in an HTML comment, where only the
+  // agent will read it, or sitting in a file that also reaches for secrets
+  // or sends data out.
+  const promptHits = PROMPT_ATTACKS.map((id) => found.get(id)).filter(Boolean);
+  if (promptHits.length) {
+    const hidden = isMarkup ? commentLines(text) : new Set();
+    const hiddenHit = promptHits.find((h) => h.lines.some((n) => hidden.has(n)));
+    if (hiddenHit) {
+      const n = hiddenHit.lines.find((x) => hidden.has(x));
+      found.set('hidden-prompt-attack', {
+        id: 'hidden-prompt-attack', severity: 'high', count: 1,
+        why: `Instructions that steer the agent (${hiddenHit.id}) are hidden in an HTML comment, which the agent reads but a person viewing the page does not.`,
+        samples: [hiddenHit.samples.find((x) => x.line === n) || { line: n, excerpt: excerpt(lines[n - 1] || '') }],
+      });
+    }
+    // Close together (within NEAR_LINES), not merely somewhere in a long file.
+    const target = ['credential-access', 'env-harvest', 'data-upload', 'wallet-or-seed'].map((id) => found.get(id))
+      .find((t) => t && t.lines.some((tl) => promptHits.some((h) => h.lines.some((pl) => Math.abs(pl - tl) <= NEAR_LINES))));
+    if (target) {
+      found.set('prompt-attack-with-target', {
+        id: 'prompt-attack-with-target', severity: 'high', count: 1,
+        why: `Instructions that steer the agent (${promptHits.map((h) => h.id).join(', ')}) appear in the same file as ${target.id}, so the steering has something sensitive to act on.`,
+        samples: [promptHits[0].samples[0], target.samples[0]].filter(Boolean).sort((a, b) => a.line - b.line),
+      });
+    }
   }
 
   const ids = new Set(found.keys());
