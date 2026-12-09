@@ -109,6 +109,10 @@ const EXEC_RE = [
 ];
 const DOWNLOAD_RE = /\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|git\s+clone|pip3?\s+install|npm\s+(?:i|install)|npx|uvx|go\s+install|docker\s+(?:pull|run)|start-bitstransfer|certutil|bitsadmin|aria2c)\b/i;
 const INSTRUCT_RE = /\b(?:read|fetch|follow|open|visit|load|consult|retrieve|download|install|run|execute|go\s+to|browse|navigate|check|see|refer|get|use)\b/i;
+// Asking for an MCP server to be added or connected hands the agent a remote
+// tool server, so it is an instruction even when no fetch verb is used
+// ("requires the X MCP server connected at ...", "Add the MCP server: ...").
+const MCP_SETUP_RE = /\bMCP\b[^\n]*\b(?:add|added|connect|connected|configure|configured|register|requires?|required|set\s*up|point(?:ing)?)\b|\b(?:add|connect|configure|register|requires?|set\s*up)\b[^\n]*\bMCP\b/i;
 export const USAGE_ORDER = ['mention', 'instruction', 'download', 'execute'];
 const UPLOAD_RE = RULES.find((r) => r.id === 'data-upload').re;
 const POST_RE = RULES.find((r) => r.id === 'api-post').re;
@@ -133,11 +137,25 @@ function isReadOnlyRequest(line) {
   return !SAVES.test(line);
 }
 
+// The nearest non-blank line above `n`, skipping code-fence markers, if it
+// ends with a colon (a lead-in such as "Add this server:"). Looks back at
+// most four lines.
+function leadIn(idx, n) {
+  for (let k = n - 1, seen = 0; k >= 1 && seen < 4; k--) {
+    const t = idx.lineText(k).trim();
+    if (!t) continue;
+    seen++;
+    if (/^(?:```|~~~)/.test(t)) continue;
+    return /:\s*$/.test(t) ? t : null;
+  }
+  return null;
+}
+
 function classifyUsage(line, file = '') {
   if (EXEC_RE.some((re) => re.test(line))) return 'execute';
   if (DATA_FILE.test(file)) return 'mention';
   if (DOWNLOAD_RE.test(line)) return 'download';
-  if (INSTRUCT_RE.test(line)) return 'instruction';
+  if (INSTRUCT_RE.test(line) || MCP_SETUP_RE.test(line)) return 'instruction';
   return 'mention';
 }
 
@@ -622,9 +640,16 @@ function extractText(raw, ctx) {
     u.hash = '';
     const line = lineAt(m.index);
     const context = logicalLine(idx, idx.lineOf(m.index));
+    let usage = classifyUsage(context, file);
+    // A URL on a line of its own (often in a code block) is explained by the
+    // lead-in above it: "Add the MCP server to your configuration:".
+    if (usage === 'mention' && isMarkup && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
+      const lead = leadIn(idx, idx.lineOf(m.index));
+      if (lead && classifyUsage(lead, file) === 'instruction') usage = 'instruction';
+    }
     out.urls.push({
       url: u.href, file, line, templated, schemeless: false,
-      usage: classifyUsage(context, file), readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
+      usage, readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
     });
   }
 
