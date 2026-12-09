@@ -651,14 +651,18 @@ function extractText(raw, ctx) {
     const line = lineAt(m.index);
     const context = logicalLine(idx, idx.lineOf(m.index));
     let usage = classifyUsage(context, file);
+    let mcp = usage === 'instruction' && MCP_SETUP_RE.test(proseWords(context));
     // A URL on a line of its own (often in a code block) is explained by the
     // lead-in above it: "Add the MCP server to your configuration:".
     if (usage === 'mention' && isMarkup && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
       const lead = leadIn(idx, idx.lineOf(m.index));
-      if (lead && classifyUsage(lead, file) === 'instruction') usage = 'instruction';
+      if (lead && classifyUsage(lead, file) === 'instruction') {
+        usage = 'instruction';
+        mcp = MCP_SETUP_RE.test(proseWords(lead));
+      }
     }
     out.urls.push({
-      url: u.href, file, line, templated, schemeless: false,
+      url: u.href, file, line, templated, schemeless: false, mcp,
       usage, readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
     });
   }
@@ -858,7 +862,7 @@ export function buildInventory(files) {
         ref = {
           id: `url:${occ.url}`, kind: 'url', url: occ.url, host: u.hostname,
           occurrences: [], usage: 'mention', hidden: [], flags: [], immutable: false,
-          templated: false, reserved: isReserved(u), schemeless: false, upload: false, secrets: false,
+          templated: false, reserved: isReserved(u), schemeless: false, upload: false, secrets: false, mcp: false,
         };
         urls.set(occ.url, ref);
       }
@@ -867,6 +871,7 @@ export function buildInventory(files) {
       ref.schemeless ||= occ.schemeless;
       if (occ.usage === 'download') ref.readOnly = (ref.readOnly ?? true) && occ.readOnly;
       ref.upload ||= occ.upload;
+      ref.mcp ||= Boolean(occ.mcp);
       ref.secrets ||= Boolean(occ.posts && occ.secrets);
       if (occ.hidden && !ref.hidden.includes(occ.hidden)) ref.hidden.push(occ.hidden);
     }

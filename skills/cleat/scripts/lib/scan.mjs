@@ -1,5 +1,6 @@
 // Orchestrates a scan: inventory the skill, safely fetch what it points to,
 // check the remote content, and grade every reference.
+import { mcpToolList } from './mcp.mjs';
 import { resolve, basename } from 'node:path';
 import { walkSkill, buildInventory, skillName, assessUrl, USAGE_ORDER } from './extract.mjs';
 import { safeFetch, normaliseText } from './safefetch.mjs';
@@ -156,7 +157,10 @@ export async function scanSkill(dir, opts = {}) {
     maxMentions = 40, // plain mentions do not steer the agent, so fewer of them are fetched
     maxBytes = 1024 * 1024,
     timeoutMs = 15000,
+    mcp = false, // also read the tool list of MCP servers the skill tells the agent to add
+    mcpFetcher, // tests only: the fetcher used for MCP requests
     _fetchReserved = false, // tests only
+    _allow, // tests only: lets MCP checks talk to 127.0.0.1
   } = opts;
   const root = resolve(dir);
   const { files, notes, treeSha256 } = await walkSkill(root);
@@ -203,6 +207,23 @@ export async function scanSkill(dir, opts = {}) {
   });
   for (const ref of inventory.urls) gradeAfterFetch(ref);
 
+  // MCP servers: ask for the tool list (never call a tool) and fingerprint it.
+  const mcpRefs = inventory.urls.filter((r) => r.mcp);
+  for (const ref of mcpRefs) {
+    if (offline || !mcp) { ref.mcpTools = { skipped: offline ? 'offline' : 'not checked (use --mcp)' }; continue; }
+    if (ref.templated || (ref.reserved && !_fetchReserved)) { ref.mcpTools = { skipped: 'template or reserved host' }; continue; }
+  }
+  if (!offline && mcp) {
+    await pool(mcpRefs.filter((r) => !r.mcpTools), 2, async (ref) => {
+      const res = await mcpToolList(ref.url, { timeoutMs, maxBytes, ...(mcpFetcher ? { fetcher: mcpFetcher } : {}), ...(_allow ? { _allow } : {}) });
+      if (res.ok) snapshots.set(`mcp:${ref.id}`, res.text);
+      const { text, ...kept } = res;
+      ref.mcpTools = kept;
+    });
+  } else if (mcpRefs.length && !offline) {
+    notes.push(`${mcpRefs.length} MCP server(s) are set up by this skill. Their tool lists were not checked; run with --mcp to fingerprint them.`);
+  }
+
   if (!offline) {
     const lookups = inventory.packages.filter((p) => p.source === 'registry' && ['npm', 'pypi'].includes(p.ecosystem)).slice(0, 30);
     await pool(lookups, 4, async (ref) => {
@@ -238,6 +259,7 @@ export async function scanSkill(dir, opts = {}) {
       verdict,
       maxSeverity: worst,
       offline,
+      mcpServers: references.filter((r) => r.mcp).length,
       references: { total: references.length, execute: count('execute'), download: count('download'), instruction: count('instruction'), mention: count('mention') },
       packages: packages.length,
       fetched: references.filter((r) => r.fetch && !r.fetch.skipped && r.fetch.ok).length,

@@ -108,6 +108,11 @@ node skills/cleat/scripts/cleat.mjs verify path/to/skill
 ```
 
 Add `--json` for machine-readable output and `--offline` to skip fetching.
+Add `--mcp` to also read the tool list of each MCP server the skill tells
+the agent to add (`initialize` and `tools/list` only; no tool is called).
+`lock --mcp` records it and `verify --mcp` reports any tool that was added,
+removed or reworded, since a server can change what the agent does without
+the skill changing.
 Point Cleat at a folder that contains `SKILL.md`; anything else is refused, and
 a mistyped option stops the run rather than being ignored.
 Locks are kept in a `.cleat` folder. Cleat uses the nearest one above the

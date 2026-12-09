@@ -69,6 +69,7 @@ export function renderScan(report, { minSeverity = 'info' } = {}) {
   out.push('');
   const r = s.references;
   out.push(`Outside links: ${r.total}  (run as code: ${r.execute}, downloaded: ${r.download}, agent told to read: ${r.instruction}, plain mentions: ${r.mention})`);
+  if (s.mcpServers) out.push(`MCP servers the agent is told to add: ${s.mcpServers}`);
   out.push(`Packages installed or run: ${s.packages}`);
   out.push(`References hidden from a normal read: ${s.hidden}`);
   if (s.offline) out.push('Offline mode: nothing was fetched, so remote content was not checked.');
@@ -83,6 +84,12 @@ export function renderScan(report, { minSeverity = 'info' } = {}) {
       for (const flag of ref.flags) out.push(`      - ${flag.why}`);
       if (ref.usage === 'execute') out.push('      - The skill runs this content as code.');
       if (ref.immutable) out.push('      - Pinned to a specific commit, so the content should not change.');
+      if (ref.mcp) {
+        const t = ref.mcpTools || {};
+        out.push(t.ok
+          ? `      MCP server: offers ${t.count} tool(s)${t.server?.name ? ` (${excerpt(t.server.name, 60)})` : ''}; tool list fingerprinted${t.partial ? ', first pages only' : ''}`
+          : `      MCP server: tool list ${t.skipped ? `not checked (${t.skipped})` : `not read (${excerpt(t.error || 'no response', 100)})`}`);
+      }
       out.push(fetchLine(ref.fetch));
       for (const flag of ref.fetch?.flags || []) {
         out.push(`      remote content ${TAG(flag.severity).trim()} ${flag.id}: ${flag.why}`);

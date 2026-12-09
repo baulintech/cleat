@@ -62,6 +62,12 @@ found, 2 means the command could not run (the message says why).
 Add `--offline` when there is no network. Then say clearly that remote content
 was not checked.
 
+If the scan lists MCP servers the skill tells the agent to add, run it again
+with `--mcp`, and use `--mcp` for `lock` and `verify` too. Cleat then asks
+each server for its tool list (it never calls a tool) and records it, so
+`verify` reports a tool that was added, removed or reworded. A server that
+needs sign-in is reported as not checked.
+
 ### 3. Read the result
 
 The JSON has these parts:

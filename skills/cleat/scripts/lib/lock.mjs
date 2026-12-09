@@ -55,6 +55,7 @@ export function buildLock(report, stateDir) {
         usage: r.usage,
         severity: r.severity,
         immutable: r.immutable,
+        ...(r.mcp ? { mcp: r.mcpTools ?? { skipped: 'not checked' } } : {}),
         fetch: r.fetch.skipped
           ? { skipped: r.fetch.skipped }
           : {
@@ -196,6 +197,36 @@ export function classifyDrift({ usage, newFlags = [], newHosts = [], diff }) {
 
 const BY_USAGE = { execute: 'high', download: 'high', instruction: 'medium', mention: 'low' };
 
+// An MCP server's tool list: what the agent is offered, and how each tool is
+// described to it. A new or reworded tool is how a server changes what the
+// agent does without the skill changing, so either counts as high.
+async function compareMcp(id, was, now, push, diffFn) {
+  const checked = (x) => x && !x.skipped;
+  if (!checked(now)) {
+    if (was?.ok) push(id, 'mcp-not-checked', 'info', 'This MCP server\'s tool list is in the lock but was not checked this time. Run verify with --mcp.');
+    return;
+  }
+  if (!checked(was)) {
+    if (now.ok) push(id, 'mcp-not-locked', 'info', `This MCP server offers ${now.count} tool(s) that the lock does not record. Re-lock with --mcp to track them.`);
+    return;
+  }
+  if (was.ok && !now.ok) { push(id, 'mcp-unreachable', 'medium', `Its tool list was readable when locked, now fails (${excerpt(now.error || 'no response', 80)}).`); return; }
+  if (!was.ok && now.ok) { push(id, 'mcp-appeared', 'medium', `Its tool list was not readable when locked and now offers ${now.count} tool(s). They have not been reviewed.`); return; }
+  if (!was.ok || was.fingerprint === now.fingerprint) return;
+  const before = was.toolHashes || {};
+  const after = now.toolHashes || {};
+  const added = Object.keys(after).filter((n) => !(n in before));
+  const removed = Object.keys(before).filter((n) => !(n in after));
+  const changed = Object.keys(after).filter((n) => n in before && before[n] !== after[n]);
+  const parts = ['The tools this MCP server offers have changed since the skill was locked.'];
+  if (added.length) parts.push(`Added: ${added.slice(0, 10).join(', ')}.`);
+  if (changed.length) parts.push(`Description or inputs changed: ${changed.slice(0, 10).join(', ')}.`);
+  if (removed.length) parts.push(`Removed: ${removed.slice(0, 10).join(', ')}.`);
+  const diff = await diffFn();
+  if (diff) delete diff._lines;
+  push(id, 'mcp-tools-changed', added.length || changed.length ? 'high' : 'medium', parts.join(' '), { tools: { added, changed, removed }, diff });
+}
+
 // Returns { changes: [{ id, type, severity, what, detail? }], maxSeverity }.
 export async function compare(lock, report, snapshots, stateDir) {
   const changes = [];
@@ -246,6 +277,8 @@ export async function compare(lock, report, snapshots, stateDir) {
       }
       continue;
     }
+
+    if (old.mcp || ref.mcp) await compareMcp(id, old.mcp, ref.mcpTools, push, () => (snapshots.has(`mcp:${id}`) ? diffAgainstSnapshot(stateDir, key, `mcp:${id}`, snapshots.get(`mcp:${id}`)) : null));
 
     const was = old.fetch || {};
     const now = ref.fetch || {};
