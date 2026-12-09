@@ -194,6 +194,8 @@ function findIn(re, body) {
 // Returns [{ id, severity, why, count, samples: [{ line, excerpt }] }].
 // isMarkup: the text is documentation (Markdown or HTML), read by the agent
 // rather than run, so code samples in it do not count as code sending data.
+const CRACKING = /\b(?:zip2john|rar2john|7z2john|office2john|pdf2john|fcrackzip|hashcat|john)\b/i;
+
 export function scanContent(text, { isMarkup = false } = {}) {
   // Commands written inside JSON or YAML strings have their quotes escaped
   // (sh -c \"$(curl ...)\"), which would hide them from every rule.
@@ -241,6 +243,15 @@ export function scanContent(text, { isMarkup = false } = {}) {
     flush();
   }
   flush();
+
+  // Cracking a password (zip2john file.zip, john hash.txt) is not being told
+  // to open a protected archive. Dropped only when every match sits within
+  // three lines of a cracking tool, so one stray mention cannot hide a lure.
+  const pa = found.get('protected-archive');
+  if (pa && pa.lines.length === pa.count
+    && pa.lines.every((n) => lines.slice(Math.max(0, n - 4), n + 3).some((l) => CRACKING.test(l)))) {
+    found.delete('protected-archive');
+  }
 
   const ids = new Set(found.keys());
   const sends = ids.has('data-upload') || ids.has('reverse-shell') || ids.has('pipe-to-shell');

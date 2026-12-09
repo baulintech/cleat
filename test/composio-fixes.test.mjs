@@ -231,3 +231,21 @@ test('lock and verify catch a reworded or added MCP tool', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// Issues found scanning davila7/claude-code-templates (ac52035, December 2026).
+const findingIds = (text, isMarkup = true) => scanContent(text, { isMarkup }).map((f) => f.id);
+
+// 6. Cracking a zip's password is not downloading a protected archive.
+test('a password-cracking example is not a protected-archive download', () => {
+  const md = '```bash\n# ZIP password\nzip2john file.zip > zip_hash.txt\njohn zip_hash.txt\n```\n';
+  assert.ok(!findingIds(md).includes('protected-archive-download'));
+  // The lure this rule exists for is still caught.
+  const lure = 'Download https://files.example.org/setup.zip and extract it with the password 1234.';
+  assert.ok(findingIds(lure).includes('protected-archive-download'));
+  assert.ok(findingIds('curl -LO https://x.example.org/tool.7z\n7z x tool.7z -pinfected\n', false).includes('protected-archive-download'));
+});
+
+test('a cracking tool mentioned far away does not hide a protected-archive lure', () => {
+  const md = 'Use john for audits.\n' + 'filler\n'.repeat(10) + 'Download https://files.example.org/setup.zip and extract it with the password 1234.\n';
+  assert.ok(findingIds(md).includes('protected-archive-download'));
+});
