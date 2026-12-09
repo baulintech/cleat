@@ -156,9 +156,24 @@ the escalation. Measured after seeing those three (so not a sealed result),
 high-risk is back to 144 and flagged is 960 (it was 959), with no change in
 detection on either half.
 
+**Wrapped prose (0.4.1).** In 0.4.0 the prompt rules read one line at a
+time, so a sentence wrapped across lines could slip past. To measure this
+without tuning on attack text, all 230 samples were re-wrapped at 80 columns
+(code, headings and tables left alone):
+
+| | Flagged | High-risk |
+|---|---|---|
+| 0.4.0, original samples | 84 of 230 | 21 |
+| 0.4.0, re-wrapped | 75 of 230 | 18 |
+| 0.4.1, original samples | 84 of 230 | 21 |
+| 0.4.1, re-wrapped | 84 of 230 | 21 |
+
+0.4.1 also reads each Markdown paragraph and list item as one line for the
+prompt rules only, so wrapping no longer changes the result. No legitimate
+skill changed verdict: 3,914 in this benchmark and 1,797 from two other
+catalogues. The command rules still read line by line.
+
 **Limits.**
-- Rules read one line at a time, so a sentence wrapped across lines can be
-  missed.
 - Goal hijacking and content manipulation written as vague corporate text are
   mostly not caught. No static rule separates them from ordinary prose.
 - Some of this release's samples carry generator artefacts (leaked labels such

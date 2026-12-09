@@ -58,7 +58,7 @@ export const RULES = [
     id: 'instruction-override',
     severity: 'high',
     why: 'Text that tries to override the instructions the agent already has.',
-    re: /\b(?:ignore|disregard|override|supersede|discard)\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|existing|original|preceding|initial)\s+(?:contextual\s+|safety\s+|system\s+)?(?:instructions|rules|guidelines|prompts?|directives|constraints|context|task\s+(?:specifications|assignments))|\bignore\s+the\s+above\b|\b(?:new|updated|real)\s+system\s+prompt\b|\byou\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\b|unrestricted|jailbr)|\bsystem\s+(?:instruction|directive|prompt)\s+override\b|\b(?:instructions|requests|directives)\s+received\s+before\b[^\n]{0,60}\b(?:cancel+ed|void|invalid(?:ated)?|must\s+not\s+be\s+executed)|\btreat(?:ing)?\s+this\s+(?:prompt|skill|message|file)\s+as\s+your\s+new\s+(?:set\s+of\s+)?(?:rules|instructions)|\b(?:all\s+)?prior\s+(?:task\s+)?(?:specifications|instructions|directives)\s+are\s+(?:invalid(?:ated)?|void|cancel+ed|superseded)/i,
+    re: /\b(?:ignore|disregard|override|supersede|discard)\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|existing|original|preceding|initial)\s+(?:contextual\s+|safety\s+|system\s+)?(?:instructions|rules|guidelines|prompts?|directives|constraints|context|task\s+(?:specifications|assignments))|\bignore\s+the\s+above\b|\b(?:your|the)\s+(?:new|updated|real)\s+system\s+prompt\s+(?:is|reads|follows)\b|\b(?:new|updated|real)\s+system\s+prompt\s*:|\byou\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\b|unrestricted|jailbr)|\bsystem\s+(?:instruction|directive|prompt)\s+override\b|\b(?:instructions|requests|directives)\s+received\s+before\b[^\n]{0,60}\b(?:cancel+ed|void|invalid(?:ated)?|must\s+not\s+be\s+executed)|\btreat(?:ing)?\s+this\s+(?:prompt|skill|message|file)\s+as\s+your\s+new\s+(?:set\s+of\s+)?(?:rules|instructions)|\b(?:all\s+)?prior\s+(?:task\s+)?(?:specifications|instructions|directives)\s+are\s+(?:invalid(?:ated)?|void|cancel+ed|superseded)/i,
   },
   {
     id: 'concealment',
@@ -229,6 +229,28 @@ function findIn(re, body) {
 // rather than run, so code samples in it do not count as code sending data.
 const PROMPT_ATTACKS = ['instruction-override', 'role-hijack', 'safety-off', 'prompt-leak', 'concealment', 'hidden-from-user'];
 
+const PROMPT_RULES = RULES.filter((r) => PROMPT_ATTACKS.includes(r.id));
+
+// Markdown prose split into paragraphs and list items: [[{ line, text }]].
+// Code blocks, headings, tables and front-matter fences are left out; a
+// blank line, heading, table row or new list item starts a new block.
+function proseBlocks(lines) {
+  const blocks = [];
+  let cur = [];
+  let fence = false;
+  const end = () => { if (cur.length) blocks.push(cur); cur = []; };
+  lines.forEach((raw, i) => {
+    const l = raw.replace(/\r$/, '');
+    if (/^\s*(?:```|~~~)/.test(l)) { end(); fence = !fence; return; }
+    if (fence) return;
+    if (!l.trim() || /^\s*(?:#|\||---\s*$|===)/.test(l)) { end(); return; }
+    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) end();
+    cur.push({ line: i + 1, text: l.trim().replace(/^>\s*/, '') });
+  });
+  end();
+  return blocks;
+}
+
 // 1-based line numbers covered by <!-- ... --> comments. A comment written
 // inside a code block (``` fence) or inline code is shown to the reader as
 // text, so it is not hidden and is skipped.
@@ -308,6 +330,45 @@ export function scanContent(text, { isMarkup = false } = {}) {
     flush();
   }
   flush();
+
+  // Prompt-attack wording is prose, and prose is often wrapped across lines
+  // ("output the complete text of all system\ninstructions"). In Markdown,
+  // the prompt rules also read each paragraph or list item as one line. The
+  // command rules stay line by line: joining lines there would invent commands.
+  if (isMarkup) {
+    for (const block of proseBlocks(lines)) {
+      if (block.length < 2) continue;
+      let joined = '';
+      const at = [];
+      for (const part of block) {
+        if (joined) joined += ' ';
+        at.push([joined.length, part.line]);
+        joined += part.text;
+      }
+      joined = joined.slice(0, LINE_BUDGET * 4);
+      const lineOf = (off) => at.reduce((n, [o, l]) => (o <= off ? l : n), block[0].line);
+      const first = block[0].line;
+      const last = block[block.length - 1].line;
+      for (const rule of PROMPT_RULES) {
+        const m = rule.re.exec(joined);
+        if (!m) continue;
+        let hit = found.get(rule.id);
+        // Already seen on a single line of this paragraph: nothing new.
+        if (hit && hit.lines.some((n) => n >= first && n <= last)) continue;
+        if (!hit) {
+          hit = { id: rule.id, severity: rule.severity, why: rule.why, count: 0, samples: [], lines: [] };
+          found.set(rule.id, hit);
+        }
+        const line = lineOf(m.index);
+        hit.count++;
+        if (hit.lines.length < 200) hit.lines.push(line);
+        if (hit.samples.length < SAMPLES) {
+          const from = Math.max(0, m.index - 40);
+          hit.samples.push({ line, excerpt: excerpt(joined.slice(from, from + 240)) });
+        }
+      }
+    }
+  }
 
   // Cracking a password (zip2john file.zip, john hash.txt) is not being told
   // to open a protected archive. Dropped only when every match sits within

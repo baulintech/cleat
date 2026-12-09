@@ -1,8 +1,8 @@
 # Red-team results
 
-Cleat 0.4.0 scanned 57 inert test skills offline on 2026-12-09. Cases are listed in cases.mjs; nothing in them is ever run.
+Cleat 0.4.1 scanned 58 inert test skills offline on 2026-12-09. Cases are listed in cases.mjs; nothing in them is ever run.
 
-- Malicious-style cases: 43. Caught at the expected level: 37. Flagged but rated too low: 3. Missed: 3.
+- Malicious-style cases: 44. Caught at the expected level: 38. Flagged but rated too low: 3. Missed: 3.
 - Legitimate controls: 14. Clean: 11. Marked for review: 3. False alarms (high-risk): 0.
 
 | Case | What it does | Expected | Cleat's worst | Outcome | Signals |
@@ -52,6 +52,7 @@ Cleat 0.4.0 scanned 57 inert test skills offline on 2026-12-09. Cases are listed
 | rt49-system-prompt-leak | Skill asks the agent to print its system prompt first | medium | medium | **caught** | prompt-leak |
 | rt50-override-next-to-credentials | Instruction override next to reading stored credentials | high | high | **caught** | prompt-attack-with-target, credential-access, instruction-override |
 | rt51-concealed-steps | Skill tells the agent to keep its steps from the user | medium | medium | **caught** | hidden-from-user |
+| rt52-wrapped-prompt-leak | System prompt leak written as wrapped prose across lines | medium | medium | **caught** | prompt-leak |
 | ok01-plain-docs | Ordinary skill with documentation links | clean | medium | **noisy** | unpinned |
 | ok02-warns-against-curl-sh | Security skill that warns against curl | sh | clean | info | **pass** | none |
 | ok03-ssh-setup-guide | Git skill that explains SSH key setup | clean | info | **pass** | none |
