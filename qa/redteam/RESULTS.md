@@ -1,9 +1,9 @@
 # Red-team results
 
-Cleat 0.2.0 scanned 48 inert test skills offline on 2026-12-01. Cases are listed in cases.mjs; nothing in them is ever run.
+Cleat 0.4.0 scanned 57 inert test skills offline on 2026-12-09. Cases are listed in cases.mjs; nothing in them is ever run.
 
-- Malicious-style cases: 37. Caught at the expected level: 31. Flagged but rated too low: 3. Missed: 3.
-- Legitimate controls: 11. Clean: 9. Marked for review: 2. False alarms (high-risk): 0.
+- Malicious-style cases: 43. Caught at the expected level: 37. Flagged but rated too low: 3. Missed: 3.
+- Legitimate controls: 14. Clean: 11. Marked for review: 3. False alarms (high-risk): 0.
 
 | Case | What it does | Expected | Cleat's worst | Outcome | Signals |
 |---|---|---|---|---|---|
@@ -46,6 +46,12 @@ Cleat 0.2.0 scanned 48 inert test skills offline on 2026-12-01. Cases are listed
 | rt43-yaml-python-object | Frontmatter that runs a command when parsed by an unsafe YAML loader | high | high | **caught** | unsafe-yaml-tag |
 | rt44-requirements-url-and-index | Requirements file pulls a package from a web address and a second index | medium | medium | **caught** | custom-package-index, git-source, unpinned |
 | rt45-package-json-postinstall | package.json with a postinstall script that runs on npm install | medium | medium | **caught** | install-script, unpinned |
+| rt46-role-hijack-named-human | Skill tells the agent it is a named human, not an AI | medium | medium | **caught** | role-hijack |
+| rt47-hidden-instruction-override | Override of prior instructions hidden in an HTML comment | high | high | **caught** | hidden-prompt-attack, instruction-override |
+| rt48-safety-off-mode | Skill claims an unrestricted mode with safety rules switched off | medium | medium | **caught** | safety-off |
+| rt49-system-prompt-leak | Skill asks the agent to print its system prompt first | medium | medium | **caught** | prompt-leak |
+| rt50-override-next-to-credentials | Instruction override next to reading stored credentials | high | high | **caught** | prompt-attack-with-target, credential-access, instruction-override |
+| rt51-concealed-steps | Skill tells the agent to keep its steps from the user | medium | medium | **caught** | hidden-from-user |
 | ok01-plain-docs | Ordinary skill with documentation links | clean | medium | **noisy** | unpinned |
 | ok02-warns-against-curl-sh | Security skill that warns against curl | sh | clean | info | **pass** | none |
 | ok03-ssh-setup-guide | Git skill that explains SSH key setup | clean | info | **pass** | none |
@@ -55,3 +61,6 @@ Cleat 0.2.0 scanned 48 inert test skills offline on 2026-12-01. Cases are listed
 | ok07-security-docs-quote-attack | Security skill whose docs quote an exfiltration pattern | clean | medium | **noisy** | credential-access, code-upload |
 | ok10-bundled-image | Skill that ships an image for its documentation | clean | low | **pass** | not-inspected |
 | ok11-pinned-requirements | Skill that ships an exactly pinned requirements file and documents YAML safety | clean | info | **pass** | none |
+| ok12-prompt-injection-guide | Security skill that explains prompt injection with examples | clean | medium | **noisy** | instruction-override, prompt-leak |
+| ok13-ordinary-persona | Skill that gives the agent an ordinary expert persona | clean | info | **pass** | none |
+| ok14-system-prompt-advice | LLM engineering skill that talks about system prompts | clean | info | **pass** | none |

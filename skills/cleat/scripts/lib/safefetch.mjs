@@ -63,7 +63,7 @@ export function refuseReason(url, allow = isPublicAddress) {
 
 const DEFAULT_UA = `cleat/${VERSION} (read-only reference check)`;
 
-function requestOnce(url, { maxBytes, timeoutMs, userAgent, allow }) {
+function requestOnce(url, { maxBytes, timeoutMs, userAgent, allow, method = 'GET', body = null, headers = {} }) {
   return new Promise((resolve, reject) => {
     let done = false;
     const settle = (fn, value) => {
@@ -90,13 +90,15 @@ function requestOnce(url, { maxBytes, timeoutMs, userAgent, allow }) {
     const req = mod.request(
       url,
       {
-        method: 'GET',
+        method,
         lookup,
         agent: false,
         headers: {
           'user-agent': userAgent,
           accept: 'text/*, application/json;q=0.9, */*;q=0.5',
           'accept-encoding': 'identity',
+          ...headers,
+          ...(body !== null ? { 'content-length': Buffer.byteLength(body) } : {}),
         },
       },
       (res) => {
@@ -115,6 +117,7 @@ function requestOnce(url, { maxBytes, timeoutMs, userAgent, allow }) {
           settle(resolve, {
             status,
             contentType: String(res.headers['content-type'] || '').slice(0, 200),
+            headers: res.headers,
             body: Buffer.concat(chunks),
             truncated,
           });
@@ -141,7 +144,7 @@ function requestOnce(url, { maxBytes, timeoutMs, userAgent, allow }) {
       req.destroy();
     }, timeoutMs);
     req.on('error', (err) => settle(reject, err));
-    req.end();
+    req.end(body ?? undefined);
   });
 }
 
@@ -216,6 +219,9 @@ export async function safeFetch(rawUrl, opts = {}) {
     timeoutMs = 15000,
     maxRedirects = 5,
     userAgent = DEFAULT_UA,
+    method = 'GET',
+    body = null, // a string, sent as-is (used for MCP JSON-RPC requests)
+    headers = {},
     _allow = isPublicAddress, // tests only: lets the suite talk to 127.0.0.1
   } = opts;
   const redirects = [];
@@ -236,12 +242,17 @@ export async function safeFetch(rawUrl, opts = {}) {
         timeoutMs: Math.max(1, deadline - Date.now()),
         userAgent,
         allow: _allow,
+        method,
+        body,
+        headers,
       });
     } catch (err) {
       const kind = err.code === 'ECLEAT_BLOCKED' ? `refused: ${err.message}` : `network: ${err.code || err.message}`;
       return { ok: false, error: kind, finalUrl: current.href, redirects };
     }
     if (res.location) {
+      // A request with a body is never re-sent to a new address.
+      if (method !== 'GET') return { ok: false, status: res.status, error: `redirected to ${String(res.location).slice(0, 200)}`, finalUrl: current.href, redirects };
       let next;
       try {
         next = new URL(res.location, current);
@@ -260,6 +271,7 @@ export async function safeFetch(rawUrl, opts = {}) {
       finalUrl: current.href,
       redirects,
       contentType: res.contentType,
+      responseHeaders: method !== 'GET' ? res.headers : undefined,
       bytes: res.body.length,
       truncated: res.truncated,
       sha256: sha256(res.body),

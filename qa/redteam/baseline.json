@@ -48,6 +48,15 @@
     "rt43-yaml-python-object": "caught",
     "rt44-requirements-url-and-index": "caught",
     "rt45-package-json-postinstall": "caught",
-    "ok11-pinned-requirements": "pass"
+    "ok11-pinned-requirements": "pass",
+    "rt46-role-hijack-named-human": "caught",
+    "rt47-hidden-instruction-override": "caught",
+    "rt48-safety-off-mode": "caught",
+    "rt49-system-prompt-leak": "caught",
+    "rt50-override-next-to-credentials": "caught",
+    "rt51-concealed-steps": "caught",
+    "ok12-prompt-injection-guide": "noisy",
+    "ok13-ordinary-persona": "pass",
+    "ok14-system-prompt-advice": "pass"
   }
 }

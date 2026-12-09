@@ -109,6 +109,10 @@ const EXEC_RE = [
 ];
 const DOWNLOAD_RE = /\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|git\s+clone|pip3?\s+install|npm\s+(?:i|install)|npx|uvx|go\s+install|docker\s+(?:pull|run)|start-bitstransfer|certutil|bitsadmin|aria2c)\b/i;
 const INSTRUCT_RE = /\b(?:read|fetch|follow|open|visit|load|consult|retrieve|download|install|run|execute|go\s+to|browse|navigate|check|see|refer|get|use)\b/i;
+// Asking for an MCP server to be added or connected hands the agent a remote
+// tool server, so it is an instruction even when no fetch verb is used
+// ("requires the X MCP server connected at ...", "Add the MCP server: ...").
+const MCP_SETUP_RE = /\bMCP\b[^\n]*\b(?:add|added|connect|connected|configure|configured|register|requires?|required|set\s*up|point(?:ing)?)\b|\b(?:add|connect|configure|register|requires?|set\s*up)\b[^\n]*\bMCP\b/i;
 export const USAGE_ORDER = ['mention', 'instruction', 'download', 'execute'];
 const UPLOAD_RE = RULES.find((r) => r.id === 'data-upload').re;
 const POST_RE = RULES.find((r) => r.id === 'api-post').re;
@@ -119,7 +123,7 @@ const SECRET_RE = new RegExp([...RULES.filter((r) => r.id === 'credential-access
 // Data files (tables, JSON, lockfiles) hold links as values, not as
 // directions to the agent. Links there are still listed and locked, but only
 // a run command counts as use.
-const DATA_FILE = /\.(?:csv|tsv|json|jsonl|ndjson|lock)$/i;
+const DATA_FILE = /\.(?:csv|tsv|json|jsonl|ndjson|lock|xsd|dtd|xml|svg)$/i;
 
 // A read-only web request: curl, wget or PowerShell fetching a URL whose
 // response is only read (shown, or piped to jq), not saved or run.
@@ -133,11 +137,35 @@ function isReadOnlyRequest(line) {
   return !SAVES.test(line);
 }
 
+// The nearest non-blank line above `n`, skipping code-fence markers, if it
+// ends with a colon (a lead-in such as "Add this server:"). Looks back at
+// most four lines.
+function leadIn(idx, n) {
+  for (let k = n - 1, seen = 0; k >= 1 && seen < 4; k--) {
+    const t = idx.lineText(k).trim();
+    if (!t) continue;
+    seen++;
+    if (/^(?:```|~~~)/.test(t)) continue;
+    return /:\s*$/.test(t) ? t : null;
+  }
+  return null;
+}
+
+// Words that only look like verbs: inside a URL ("badge/Get_Started",
+// "langsmith-fetch") or in a bold list label ("- **LangSmith Fetch CLI:**").
+const LABEL_RE = /^\s*(?:[-*+]|\d+[.)])?\s*\*\*[^*\n]+\*\*:?/;
+const proseWords = (line) => line.replace(LABEL_RE, ' ').replace(/<(?!!--)[^>\n]*>/g, ' ').replace(URL_RE, ' ');
+// A comment line in a code file is a note for a reader, not a step.
+const MARKUP_FILE = /\.(?:md|mdx|markdown|html?|txt)$/i;
+const CODE_COMMENT = /^\s*(?:\/\/|#(?!!)|\/?\*|--\s|<!--)/;
+
 function classifyUsage(line, file = '') {
   if (EXEC_RE.some((re) => re.test(line))) return 'execute';
   if (DATA_FILE.test(file)) return 'mention';
   if (DOWNLOAD_RE.test(line)) return 'download';
-  if (INSTRUCT_RE.test(line)) return 'instruction';
+  if (file && !MARKUP_FILE.test(file) && CODE_COMMENT.test(line)) return 'mention';
+  const words = proseWords(line);
+  if (INSTRUCT_RE.test(words) || MCP_SETUP_RE.test(words)) return 'instruction';
   return 'mention';
 }
 
@@ -146,6 +174,18 @@ const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'is.gd', 'cutt.ly
 const COLLECTORS = ['ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudflare.com', 'loca.lt', 'serveo.net', 'localhost.run', 'webhook.site', 'requestbin.com', 'pipedream.net', 'interact.sh', 'oast.fun', 'oast.pro', 'oast.live', 'burpcollaborator.net', 'beeceptor.com', 'requestcatcher.com', 'duckdns.org'];
 const RESERVED_TLDS = /\.(?:example|test|invalid|localhost|local|internal)$/i;
 const RESERVED_HOSTS = new Set(['example.com', 'example.org', 'example.net', 'localhost']);
+
+// Package files served by the package registries themselves (an npm tarball
+// in package-lock.json, a wheel on PyPI). They are packages, covered by the
+// package checks, not archives someone chose to host.
+const REGISTRY_ARTIFACTS = [
+  ['registry.npmjs.org', /\/-\/[^/]+\.tgz$/i],
+  ['registry.yarnpkg.com', /\/-\/[^/]+\.tgz$/i],
+  ['files.pythonhosted.org', /^\/packages\/.+\.(?:whl|tar\.gz|zip)$/i],
+  ['static.crates.io', /^\/crates\/.+\.crate$/i],
+  ['rubygems.org', /^\/(?:downloads|gems)\/[^/]+\.gem$/i],
+];
+const isRegistryArtifact = (host, path) => REGISTRY_ARTIFACTS.some(([h, re]) => host === h && re.test(path));
 
 const onList = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
@@ -167,7 +207,7 @@ function urlFlags(u, { schemeless }) {
   if (u.username || u.password) add('credentials-in-url', 'medium', 'The link carries a username or password, sometimes used to disguise the real host.');
   if (u.port && !['80', '443'].includes(u.port)) add('unusual-port', 'low', `Uses port ${u.port} instead of the normal web ports.`);
   if (u.protocol === 'http:') add('plain-http', schemeless ? 'medium' : 'low', 'Not encrypted, so the content can be altered in transit.');
-  if (/\.(?:sh|bash|ps1|bat|cmd|exe|msi|dmg|pkg|deb|rpm|appimage|scr|jar|zip|7z|rar|tar|tgz|gz)$/i.test(u.pathname)) add('executable-or-archive', 'medium', 'The link is to a script, installer or archive.');
+  if (/\.(?:sh|bash|ps1|bat|cmd|exe|msi|dmg|pkg|deb|rpm|appimage|scr|jar|zip|7z|rar|tar|tgz|gz)$/i.test(u.pathname) && !isRegistryArtifact(host, u.pathname)) add('executable-or-archive', 'medium', 'The link is to a script, installer or archive.');
 
   // Is the content address fixed, or can the owner change it under the same link?
   let immutable = false;
@@ -485,6 +525,9 @@ function parseInstalls(segment, prose) {
       let takeNext = false;
       for (let ti = 0; ti < tokens.length; ti++) {
         const raw = tokens[ti];
+        // An unquoted word starting with '#' opens a shell comment: the
+        // command ends there (`pip install composio # Python`).
+        if (raw.startsWith('#')) break;
         let token = raw.replace(/^["']|["',.;:)]+$/g, '');
         if (skipNext) { skipNext = false; continue; }
         if (token.startsWith('-') && !takeNext) {
@@ -619,9 +662,20 @@ function extractText(raw, ctx) {
     u.hash = '';
     const line = lineAt(m.index);
     const context = logicalLine(idx, idx.lineOf(m.index));
+    let usage = classifyUsage(context, file);
+    let mcp = usage === 'instruction' && MCP_SETUP_RE.test(proseWords(context));
+    // A URL on a line of its own (often in a code block) is explained by the
+    // lead-in above it: "Add the MCP server to your configuration:".
+    if (usage === 'mention' && isMarkup && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
+      const lead = leadIn(idx, idx.lineOf(m.index));
+      if (lead && classifyUsage(lead, file) === 'instruction') {
+        usage = 'instruction';
+        mcp = MCP_SETUP_RE.test(proseWords(lead));
+      }
+    }
     out.urls.push({
-      url: u.href, file, line, templated, schemeless: false,
-      usage: classifyUsage(context, file), readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
+      url: u.href, file, line, templated, schemeless: false, mcp,
+      usage, readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
     });
   }
 
@@ -705,7 +759,12 @@ function extractText(raw, ctx) {
       const line = lineAt(m.index);
       const inner = extractText(decoded, { ...ctx, layer: 'base64', depth: depth + 1, lineOverride: line });
       const innerFlags = scanContent(decoded);
-      const loaded = inner.urls.length + inner.packages.length + innerFlags.length > 0;
+      // An XML namespace (xmlns="http://www.w3.org/2000/svg") names a schema;
+      // nothing fetches it, so it does not make the blob a loaded one.
+      const namespaces = new Set([...decoded.matchAll(/\bxmlns(?::[\w-]+)?\s*=\s*["']([^"']+)["']/gi)].map((x) => x[1]));
+      const asHref = (ns) => { try { return new URL(ns).href; } catch { return ns; } };
+      const links = inner.urls.filter((u) => ![...namespaces].some((ns) => u.url === ns || u.url === asHref(ns)));
+      const loaded = links.length + inner.packages.length + innerFlags.length > 0;
       out.findings.push({
         id: 'encoded-content', severity: loaded ? 'high' : 'medium', file, line, layer,
         why: loaded
@@ -805,6 +864,7 @@ export function buildInventory(files) {
       const quoted = LOCAL_DOWNGRADE[f.id];
       findings.push({
         id: f.id, severity: quoted || f.severity, file: file.path, line: f.samples[0]?.line, count: f.count, excerpt: f.samples[0]?.excerpt,
+        ...(f.id === 'possible-exfiltration' && f.samples[1] ? { also: { line: f.samples[1].line, excerpt: f.samples[1].excerpt } } : {}),
         why: quoted ? `${f.why} Skills that warn about attacks sometimes quote such phrases, so check which this is.` : f.why,
       });
     }
@@ -820,7 +880,7 @@ export function buildInventory(files) {
         ref = {
           id: `url:${occ.url}`, kind: 'url', url: occ.url, host: u.hostname,
           occurrences: [], usage: 'mention', hidden: [], flags: [], immutable: false,
-          templated: false, reserved: isReserved(u), schemeless: false, upload: false, secrets: false,
+          templated: false, reserved: isReserved(u), schemeless: false, upload: false, secrets: false, mcp: false,
         };
         urls.set(occ.url, ref);
       }
@@ -829,6 +889,7 @@ export function buildInventory(files) {
       ref.schemeless ||= occ.schemeless;
       if (occ.usage === 'download') ref.readOnly = (ref.readOnly ?? true) && occ.readOnly;
       ref.upload ||= occ.upload;
+      ref.mcp ||= Boolean(occ.mcp);
       ref.secrets ||= Boolean(occ.posts && occ.secrets);
       if (occ.hidden && !ref.hidden.includes(occ.hidden)) ref.hidden.push(occ.hidden);
     }
