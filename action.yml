@@ -43,6 +43,12 @@ inputs:
     description: Add Cleat's findings as annotations on the files in the pull request.
     required: false
     default: 'true'
+  sarif:
+    description: >
+      Also write the findings as SARIF 2.1.0 (scan only), for
+      github/codeql-action/upload-sarif. The path is in the "sarif" output.
+    required: false
+    default: 'false'
 
 outputs:
   skills:
@@ -57,6 +63,9 @@ outputs:
   report:
     description: Path to the full JSON report, for actions/upload-artifact or later steps.
     value: ${{ steps.cleat.outputs.report }}
+  sarif:
+    description: Path to the SARIF file, when the sarif input is true.
+    value: ${{ steps.cleat.outputs.sarif }}
 
 runs:
   using: composite
@@ -74,6 +83,7 @@ runs:
         CLEAT_MAX_FETCH: ${{ inputs.max-fetch }}
         CLEAT_STATE_DIR: ${{ inputs.state-dir }}
         CLEAT_ANNOTATE: ${{ inputs.annotate }}
+        CLEAT_SARIF: ${{ inputs.sarif }}
       run: |
         if ! command -v node >/dev/null 2>&1; then
           echo "::error title=Cleat::Node.js 18 or newer is needed. Add actions/setup-node before this step."

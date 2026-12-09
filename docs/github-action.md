@@ -70,6 +70,44 @@ The step fails at **medium** or above, which includes any edit to a locked
 skill's own files. After you review a change, lock again and commit the new
 lockfile.
 
+## Show findings in the Security tab
+
+GitHub code scanning can track Cleat's findings in the repository's
+**Security** tab, where they can be dismissed with a reason and compared
+between pull requests. Set `sarif: 'true'` and upload the file:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  cleat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: baulintech/cleat@v0.3.0
+        id: cleat
+        with:
+          path: .claude/skills
+          sarif: 'true'
+      - if: always() && steps.cleat.outputs.sarif
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ steps.cleat.outputs.sarif }}
+          category: cleat
+```
+
+`always()` uploads the results even when Cleat fails the step. Each finding
+at **low** or above becomes one result, on the file and line where Cleat
+found it. Critical and high are errors, medium is a warning, and low is a
+note. The rule ids are Cleat's own (`pipe-to-shell`, `paste-site`,
+`receives-secrets` and so on), and their descriptions are the same text as
+the JSON report. SARIF is written for `scan` only; the JSON report stays the
+full record.
+
+Code scanning is free for public repositories. Private repositories need
+GitHub Code Security.
+
 ## Inputs
 
 | Input | Default | What it does |
@@ -81,6 +119,7 @@ lockfile.
 | `max-fetch` | `500` | Safety limit on links fetched per skill. |
 | `state-dir` | nearest `.cleat` above each skill | Where lockfiles live, relative to the repository. |
 | `annotate` | `true` | Add findings as annotations on the files. |
+| `sarif` | `false` | Also write the findings as SARIF 2.1.0 for code scanning (`scan` only). |
 
 ## Outputs
 
@@ -90,6 +129,7 @@ lockfile.
 | `failed` | Number of skills at or above the `fail-on` level. |
 | `max-severity` | The worst severity across all skills. |
 | `report` | Path to the full JSON report. |
+| `sarif` | Path to the SARIF file, when `sarif` is `true`. |
 
 To keep the full report:
 
