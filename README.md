@@ -85,8 +85,10 @@ Or copy the `skills/cleat` folder into your agent's skills directory.
 Cleat checks every skill under the path on each pull request, annotates what
 it finds on the files, and fails the step at **high** or above. With
 `command: verify` it reports what changed since you reviewed and locked each
-skill. See [Cleat in GitHub Actions](docs/github-action.md) for the inputs,
-scheduled checks and pinning.
+skill. With `sarif: true` its findings can also go to the repository's
+**Security** tab through GitHub code scanning. See
+[Cleat in GitHub Actions](docs/github-action.md) for the inputs, scheduled
+checks, code scanning and pinning.
 
 ## Use it through your agent
 
@@ -108,6 +110,8 @@ node skills/cleat/scripts/cleat.mjs verify path/to/skill
 ```
 
 Add `--json` for machine-readable output and `--offline` to skip fetching.
+`scan --sarif cleat.sarif` also writes the findings as SARIF 2.1.0 for code
+scanning tools; the JSON report stays the full record.
 Point Cleat at a folder that contains `SKILL.md`; anything else is refused, and
 a mistyped option stops the run rather than being ignored.
 Locks are kept in a `.cleat` folder. Cleat uses the nearest one above the

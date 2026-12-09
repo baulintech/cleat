@@ -2,10 +2,11 @@
 // Cleat: see what a skill reaches outside itself, and notice when it moves.
 // Zero dependencies. Needs Node 18 or newer.
 import { resolve, dirname, join, basename } from 'node:path';
-import { stat, readdir, realpath } from 'node:fs/promises';
+import { stat, readdir, realpath, writeFile } from 'node:fs/promises';
 import { scanSkill } from './lib/scan.mjs';
 import { writeLock, readLock, compare } from './lib/lock.mjs';
 import { renderScan, renderVerify } from './lib/report.mjs';
+import { toSarif } from './lib/sarif.mjs';
 import { SEVERITIES, rank, VERSION } from './lib/util.mjs';
 import { shouldShowBanner, renderBanner } from './lib/banner.mjs';
 
@@ -19,6 +20,8 @@ Usage:
 
 Options:
   --json             Print the full result as JSON instead of text
+  --sarif FILE       scan only: also write the findings as SARIF 2.1.0 to FILE, for
+                     GitHub code scanning (file paths are relative to this folder)
   --offline          Do not fetch anything (inventory and local checks only)
   --state-dir DIR    Where lockfiles and snapshots live (default: the nearest
                      .cleat folder above the skill, otherwise ./.cleat)
@@ -43,7 +46,7 @@ anything it downloads.
 
 function parseArgs(argv) {
   const args = { _: [] };
-  const takesValue = new Set(['--state-dir', '--max-fetch', '--max-mentions', '--timeout', '--fail-on']);
+  const takesValue = new Set(['--state-dir', '--max-fetch', '--max-mentions', '--timeout', '--fail-on', '--sarif']);
   const flags = new Set(['--json', '--offline', '--no-snapshots', '--allow-partial', '--help', '--version']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -132,6 +135,7 @@ async function main() {
     return command || args.help ? 0 : 2;
   }
   if (!['scan', 'lock', 'verify'].includes(command)) throw new Error(`Unknown command "${command}". Use scan, lock or verify.`);
+  if (args.sarif !== undefined && command !== 'scan') throw new Error('--sarif works with scan only.');
   if (!target) throw new Error(`Give the skill folder to ${command}, for example: node cleat.mjs ${command} ./skills/my-skill`);
   const dir = await canonical(target);
   const info = await stat(dir).catch(() => null);
@@ -150,6 +154,10 @@ async function main() {
   });
 
   if (command === 'scan') {
+    if (args.sarif) {
+      const sarif = toSarif([{ dir, report }], { baseDir: await canonical('.') });
+      await writeFile(resolve(args.sarif), JSON.stringify(sarif, null, 2) + '\n');
+    }
     process.stdout.write(args.json ? JSON.stringify(report, null, 2) + '\n' : renderScan(report));
     return rank(report.summary.maxSeverity) >= rank(args['fail-on'] || 'high') ? 1 : 0;
   }

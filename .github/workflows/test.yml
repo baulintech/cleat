@@ -53,3 +53,19 @@ jobs:
         run: |
           test "$OUTCOME" = failure
           test "$WORST" = critical
+      - name: SARIF is written when asked
+        id: sarif
+        continue-on-error: true
+        uses: ./
+        with:
+          path: test/fixtures/remote-loader-skill
+          offline: 'true'
+          annotate: 'false'
+          sarif: 'true'
+      - name: Check the SARIF file
+        shell: bash
+        env:
+          SARIF: ${{ steps.sarif.outputs.sarif }}
+        run: |
+          test -s "$SARIF"
+          node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (s.version !== "2.1.0" || !s.runs[0].results.length) process.exit(1)' "$SARIF"
