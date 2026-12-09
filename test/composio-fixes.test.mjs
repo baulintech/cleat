@@ -280,3 +280,15 @@ test('possible-exfiltration points at the lines involved', () => {
   assert.equal(pf.line, 3);
   assert.equal(pf.also.line, 7);
 });
+
+// 9. A package tarball on a package registry is a package, not a mystery archive.
+test('registry tarballs in a lockfile are not flagged as executables or archives', () => {
+  const lock = '{"packages":{"node_modules/ms":{"resolved":"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"}}}';
+  const refs = buildInventory([{ path: 'package-lock.json', kind: 'text', text: lock }]).urls;
+  assert.ok(!refs[0].flags.some((f) => f.id === 'executable-or-archive'));
+  const wheel = buildInventory([{ path: 'r.txt', kind: 'text', text: 'https://files.pythonhosted.org/packages/ab/cd/x-1.0-py3-none-any.whl\n' }]).urls;
+  assert.ok(!wheel[0].flags.some((f) => f.id === 'executable-or-archive'));
+  // The same file type anywhere else still is.
+  const other = buildInventory([{ path: 'SKILL.md', kind: 'text', text: 'Download https://files.example.org/tool-1.0.tgz first.\n' }]).urls;
+  assert.ok(other[0].flags.some((f) => f.id === 'executable-or-archive'));
+});

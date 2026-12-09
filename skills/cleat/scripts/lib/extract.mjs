@@ -175,6 +175,18 @@ const COLLECTORS = ['ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudflare.co
 const RESERVED_TLDS = /\.(?:example|test|invalid|localhost|local|internal)$/i;
 const RESERVED_HOSTS = new Set(['example.com', 'example.org', 'example.net', 'localhost']);
 
+// Package files served by the package registries themselves (an npm tarball
+// in package-lock.json, a wheel on PyPI). They are packages, covered by the
+// package checks, not archives someone chose to host.
+const REGISTRY_ARTIFACTS = [
+  ['registry.npmjs.org', /\/-\/[^/]+\.tgz$/i],
+  ['registry.yarnpkg.com', /\/-\/[^/]+\.tgz$/i],
+  ['files.pythonhosted.org', /^\/packages\/.+\.(?:whl|tar\.gz|zip)$/i],
+  ['static.crates.io', /^\/crates\/.+\.crate$/i],
+  ['rubygems.org', /^\/(?:downloads|gems)\/[^/]+\.gem$/i],
+];
+const isRegistryArtifact = (host, path) => REGISTRY_ARTIFACTS.some(([h, re]) => host === h && re.test(path));
+
 const onList = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
 function urlFlags(u, { schemeless }) {
@@ -195,7 +207,7 @@ function urlFlags(u, { schemeless }) {
   if (u.username || u.password) add('credentials-in-url', 'medium', 'The link carries a username or password, sometimes used to disguise the real host.');
   if (u.port && !['80', '443'].includes(u.port)) add('unusual-port', 'low', `Uses port ${u.port} instead of the normal web ports.`);
   if (u.protocol === 'http:') add('plain-http', schemeless ? 'medium' : 'low', 'Not encrypted, so the content can be altered in transit.');
-  if (/\.(?:sh|bash|ps1|bat|cmd|exe|msi|dmg|pkg|deb|rpm|appimage|scr|jar|zip|7z|rar|tar|tgz|gz)$/i.test(u.pathname)) add('executable-or-archive', 'medium', 'The link is to a script, installer or archive.');
+  if (/\.(?:sh|bash|ps1|bat|cmd|exe|msi|dmg|pkg|deb|rpm|appimage|scr|jar|zip|7z|rar|tar|tgz|gz)$/i.test(u.pathname) && !isRegistryArtifact(host, u.pathname)) add('executable-or-archive', 'medium', 'The link is to a script, installer or archive.');
 
   // Is the content address fixed, or can the owner change it under the same link?
   let immutable = false;
