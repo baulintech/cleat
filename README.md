@@ -113,6 +113,11 @@ the agent to add (`initialize` and `tools/list` only; no tool is called).
 `lock --mcp` records it and `verify --mcp` reports any tool that was added,
 removed or reworded, since a server can change what the agent does without
 the skill changing.
+Add `--check-owners` to also check that each GitHub user or organisation the
+skill links to still exists. A deleted or renamed account's name can often be
+registered again, and whoever takes it controls those links. It sends one
+request per owner and needs the network, so it is off by default and refused
+with `--offline`.
 Point Cleat at a folder that contains `SKILL.md`; anything else is refused, and
 a mistyped option stops the run rather than being ignored.
 Locks are kept in a `.cleat` folder. Cleat uses the nearest one above the

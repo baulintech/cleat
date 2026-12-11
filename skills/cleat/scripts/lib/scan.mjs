@@ -1,6 +1,7 @@
 // Orchestrates a scan: inventory the skill, safely fetch what it points to,
 // check the remote content, and grade every reference.
 import { mcpToolList } from './mcp.mjs';
+import { checkOwners as checkGithubOwners } from './owners.mjs';
 import { resolve, basename } from 'node:path';
 import { walkSkill, buildInventory, skillName, assessUrl, USAGE_ORDER } from './extract.mjs';
 import { safeFetch, normaliseText } from './safefetch.mjs';
@@ -158,6 +159,7 @@ export async function scanSkill(dir, opts = {}) {
     maxBytes = 1024 * 1024,
     timeoutMs = 15000,
     mcp = false, // also read the tool list of MCP servers the skill tells the agent to add
+    checkOwners = false, // also check that each GitHub user or organisation linked to still exists
     mcpFetcher, // tests only: the fetcher used for MCP requests
     _fetchReserved = false, // tests only
     _allow, // tests only: lets MCP checks talk to 127.0.0.1
@@ -239,6 +241,15 @@ export async function scanSkill(dir, opts = {}) {
   }
   for (const ref of inventory.packages) if (ref.registry === undefined) ref.registry = null;
 
+  // Opt-in and online only, so offline scans and locks are unchanged.
+  let owners = null;
+  if (checkOwners && !offline) {
+    const res = await checkGithubOwners(inventory.urls, fetcher, { timeoutMs });
+    inventory.findings.push(...res.findings);
+    notes.push(...res.notes);
+    owners = res.summary;
+  }
+
   const references = inventory.urls.sort(bySeverity);
   const packages = inventory.packages.sort(bySeverity);
   const findings = inventory.findings.sort(bySeverity);
@@ -268,6 +279,7 @@ export async function scanSkill(dir, opts = {}) {
       hidden: references.filter((r) => r.hidden.length).length + packages.filter((p) => p.hidden.length).length,
       findings: findings.length,
       skippedByLimit,
+      ...(owners ? { githubOwners: owners } : {}),
     },
     references,
     packages,

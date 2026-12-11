@@ -30,6 +30,17 @@ The `usage` value itself does not change.
 
 A link takes the most serious usage found anywhere in the skill.
 
+In Markdown prose, a link is an instruction only when a verb such as read,
+fetch, open, install or use governs it: the verb opens the clause the link is
+in ("Read [the guide](...)", "you should load [the rules](...)"), or opens the
+link text ("[install gsutil](...)"). A verb somewhere else on the line does not
+count, and "See [X](...)" is a citation, so it is a mention. Download and run
+commands are still judged on the whole line.
+
+A run or download command whose only host is a placeholder, used to teach
+rather than as a step, makes its link a mention: see "Warnings and teaching
+examples" below.
+
 ## Where a reference was hidden (`hidden`)
 
 | Value | Meaning |
@@ -146,11 +157,34 @@ skill ends up on your machine:
 | bundled-binary | A Windows, Linux or macOS program or library in the skill (medium). Recognised by its first bytes, so a program renamed to `.txt` is still found. |
 | not-inspected | Another binary file, such as an image or font, or a very large file. Fingerprinted but not read. |
 | long-lines | Lines longer than 64,000 characters (often minified code). Cleat reads each line in full up to that point, then reports how many characters it did not read. |
+| github-owner-missing | Only with `--check-owners`. A GitHub user or organisation the skill links to returns 404. If the name is free to register, whoever takes it controls what those links serve. High when the skill downloads or runs from it, medium when it tells the agent to read it, low for citations. GitHub keeps some old names blocked, so treat it as possibly claimable and check before reporting it. |
 
 In a skill's own visible text, `instruction-override` and `concealment` are
 rated one or two levels lower than in remote or hidden content. Skills that
 warn about attacks often quote these phrases. In remote content they keep full
 weight.
+
+### Warnings and teaching examples
+
+Two shapes in a skill's own Markdown look like an attack but are not one.
+Cleat still lists them, at low severity and with a `context` field that says
+which, but they do not count towards the verdict or towards combined findings
+such as possible-exfiltration:
+
+- `context: "warning"`: the text tells the agent not to do it, for example
+  "Do not use `--dangerously-skip-permissions`". The negation must govern the
+  flag in the same clause. "Do not hesitate to use ..." or a second, plain use
+  later on the line keeps full weight.
+- `context: "example"`: a pipe-to-shell, download-into-shell, PowerShell,
+  env-harvest or data-upload command whose only host is a placeholder. A bare
+  `example.com`, `example.org` or `example.net` counts anywhere in Markdown.
+  Conventional attacker names (`attacker.com`, `evil.com`) are real domains,
+  so they count only inside inline code in a sentence, and not when the
+  sentence tells the reader to run it. Subdomains of the example domains and
+  `.invalid` or `.test` hosts keep full weight, because test suites use them
+  to stand in for a real attacker.
+
+Neither applies to remote content or to script files.
 
 ## Changes reported by `verify`
 
