@@ -68,6 +68,11 @@ each server for its tool list (it never calls a tool) and records it, so
 `verify` reports a tool that was added, removed or reworded. A server that
 needs sign-in is reported as not checked.
 
+If the skill links to GitHub accounts, you can add `--check-owners` to a
+`scan` (not with `--offline`). Cleat asks GitHub whether each user or
+organisation still exists and reports any that do not as
+`github-owner-missing`: the name may be free for anyone to register.
+
 ### 3. Read the result
 
 The JSON has these parts:

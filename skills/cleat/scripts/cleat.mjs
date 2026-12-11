@@ -22,6 +22,9 @@ Options:
   --offline          Do not fetch anything (inventory and local checks only)
   --mcp              Also read the tool list of each MCP server the skill tells
                      the agent to add, and fingerprint it (no tool is called)
+  --check-owners     Also check that each GitHub user or organisation the skill
+                     links to still exists. A missing one may be claimable by
+                     anyone. Needs the network, so not with --offline
   --state-dir DIR    Where lockfiles and snapshots live (default: the nearest
                      .cleat folder above the skill, otherwise ./.cleat)
   --no-snapshots     Lock without saving copies of remote text (no line-level diff later)
@@ -46,7 +49,7 @@ anything it downloads.
 function parseArgs(argv) {
   const args = { _: [] };
   const takesValue = new Set(['--state-dir', '--max-fetch', '--max-mentions', '--timeout', '--fail-on']);
-  const flags = new Set(['--json', '--offline', '--mcp', '--no-snapshots', '--allow-partial', '--help', '--version']);
+  const flags = new Set(['--json', '--offline', '--mcp', '--check-owners', '--no-snapshots', '--allow-partial', '--help', '--version']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (takesValue.has(a)) {
@@ -143,10 +146,13 @@ async function main() {
     throw new Error(`--fail-on must be one of: ${SEVERITIES.join(', ')}`);
   }
 
+  if (args['check-owners'] && args.offline) throw new Error('--check-owners needs the network, so it cannot be used with --offline.');
+
   const stateDir = args['state-dir'] ? await canonical(args['state-dir']) : await findStateDir(dir);
   const { report, snapshots } = await scanSkill(dir, {
     offline: Boolean(args.offline),
     mcp: Boolean(args.mcp),
+    checkOwners: Boolean(args['check-owners']),
     maxFetch: positiveInt(args['max-fetch'], 'max-fetch', 500),
     maxMentions: positiveInt(args['max-mentions'], 'max-mentions', 40),
     timeoutMs: positiveInt(args.timeout, 'timeout', 15000),

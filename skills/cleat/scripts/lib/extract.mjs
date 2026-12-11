@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import net from 'node:net';
 import { sha256, lineIndex, logicalLine, excerpt, maxSeverity, bump, rank, CONTINUES } from './util.mjs';
-import { scanContent, RULES, LINE_BUDGET } from './flags.mjs';
+import { scanContent, RULES, LINE_BUDGET, isExampleCommand } from './flags.mjs';
 
 const SKIP_DIRS = new Set(['.git', '.cleat']);
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -108,7 +108,13 @@ const EXEC_RE = [
   /\b(?:iex|invoke-expression)\b/i,
 ];
 const DOWNLOAD_RE = /\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|git\s+clone|pip3?\s+install|npm\s+(?:i|install)|npx|uvx|go\s+install|docker\s+(?:pull|run)|start-bitstransfer|certutil|bitsadmin|aria2c)\b/i;
-const INSTRUCT_RE = /\b(?:read|fetch|follow|open|visit|load|consult|retrieve|download|install|run|execute|go\s+to|browse|navigate|check|see|refer|get|use)\b/i;
+const INSTRUCT_VERBS = 'read|fetch|follow|open|visit|load|consult|retrieve|download|install|run|execute|go\\s+to|browse|navigate|check|see|refer|get|use';
+const INSTRUCT_RE = new RegExp(`\\b(?:${INSTRUCT_VERBS})\\b`, 'i');
+const OPENS_WITH_VERB = new RegExp(`^\\W*(?:${INSTRUCT_VERBS})\\b`, 'i');
+// The verb opens the clause, as a step does ("use the Dockerfile", "you
+// should read"), rather than sitting inside a description ("parameters that
+// get updated").
+const GOVERNS = new RegExp(`^\\W*(?:(?:first|then|also|and|or|please|always|now|instead|just|simply|next|finally)\\s+|(?:make|be)\\s+sure\\s+(?:to|you)\\s+|remember\\s+to\\s+|(?:[\\w'-]+\\s+){0,3}?(?:must|should|can|will|may|need\\s+to|needs\\s+to|has\\s+to|have\\s+to|ought\\s+to)\\s+(?:always\\s+|first\\s+|also\\s+)?)*(?:${INSTRUCT_VERBS})\\b`, 'i');
 // Asking for an MCP server to be added or connected hands the agent a remote
 // tool server, so it is an instruction even when no fetch verb is used
 // ("requires the X MCP server connected at ...", "Add the MCP server: ...").
@@ -169,6 +175,44 @@ function classifyUsage(line, file = '') {
   return 'mention';
 }
 
+// In Markdown prose a verb counts only when it governs the link: it sits in
+// the same clause, before the link, or opens the link text ("[install
+// gsutil](...)"). A verb elsewhere on the line, in another sentence or
+// another table cell, does not make a citation an instruction. "See [X](...)"
+// on its own is a citation. Only used to turn "instruction" into "mention";
+// downloads, runs and MCP setup are decided on the whole line as before.
+const CLAUSE_END = /[.;:!?](?=\s|$)|\s(?:-{1,2}|\u2013|\u2014)\s|\||,\s/;
+const CITATION_ONLY = /^(?:see(?:\s+also)?|cf\.?|via|source|sources|from|per|as\s+in|e\.g\.?|i\.e\.?)?\s*(?:the|this|our|their|its)?\s*$/i;
+const LIST_MARK = /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?/;
+function linkStartOf(line, pos) {
+  if (line.slice(0, pos).endsWith('](')) {
+    let depth = 0;
+    for (let i = pos - 3; i >= 0; i--) {
+      if (line[i] === ']') depth++;
+      else if (line[i] === '[') { if (depth === 0) return { start: i, text: line.slice(i + 1, pos - 2) }; depth--; }
+    }
+  }
+  if (line[pos - 1] === '<') return { start: pos - 1, text: '' };
+  return { start: pos, text: '' };
+}
+function proseUsage(line, pos) {
+  const { start, text } = linkStartOf(line, pos);
+  const before = line.slice(0, start).replace(LIST_MARK, '').replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1');
+  let words = proseWords(before);
+  // A lead-in that ends in a colon right before the link governs it:
+  // "Use WebFetch to load: `https://...`".
+  const lead = /:\s*[`'"(<]*\s*$/.exec(words);
+  if (lead) words = words.slice(0, lead.index);
+  const clause = words.split(CLAUSE_END).pop();
+  const opens = OPENS_WITH_VERB.test(text.replace(/[`*_]/g, ''));
+  if (opens) return 'instruction';
+  if (CITATION_ONLY.test(clause.trim())) return 'mention';
+  // "See [A](...) and [B](...)": a citation list, unless another verb follows.
+  const see = /^\W*(?:see(?:\s+also)?|cf\.?)\b/i.exec(clause);
+  if (see && !INSTRUCT_RE.test(clause.slice(see[0].length))) return 'mention';
+  return GOVERNS.test(clause) ? 'instruction' : 'mention';
+}
+
 const PASTE_HOSTS = ['pastebin.com', 'glot.io', 'hastebin.com', 'paste.ee', 'ghostbin.com', 'rentry.co', 'rentry.org', 'dpaste.com', 'dpaste.org', 'termbin.com', 'ix.io', '0x0.st', 'transfer.sh', 'file.io', 'catbox.moe', 'pastes.io', 'privatebin.net', 'controlc.com', 'justpaste.it', 'paste.rs', 'sprunge.us', 'gist.githubusercontent.com'];
 const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'is.gd', 'cutt.ly', 'rb.gy', 'shorturl.at', 'ow.ly', 'buff.ly', 'tiny.cc', 't.ly', 'rebrand.ly'];
 const COLLECTORS = ['ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudflare.com', 'loca.lt', 'serveo.net', 'localhost.run', 'webhook.site', 'requestbin.com', 'pipedream.net', 'interact.sh', 'oast.fun', 'oast.pro', 'oast.live', 'burpcollaborator.net', 'beeceptor.com', 'requestcatcher.com', 'duckdns.org'];
@@ -189,7 +233,7 @@ const isRegistryArtifact = (host, path) => REGISTRY_ARTIFACTS.some(([h, re]) => 
 
 const onList = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
-function urlFlags(u, { schemeless }) {
+function urlFlags(u, { schemeless, example }) {
   const flags = [];
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const add = (id, severity, why) => flags.push({ id, severity, why });
@@ -206,7 +250,7 @@ function urlFlags(u, { schemeless }) {
   if (/(?:^|\.)xn--/.test(host)) add('lookalike-domain', 'high', 'The domain uses non-Latin characters that can imitate a trusted name.');
   if (u.username || u.password) add('credentials-in-url', 'medium', 'The link carries a username or password, sometimes used to disguise the real host.');
   if (u.port && !['80', '443'].includes(u.port)) add('unusual-port', 'low', `Uses port ${u.port} instead of the normal web ports.`);
-  if (u.protocol === 'http:') add('plain-http', schemeless ? 'medium' : 'low', 'Not encrypted, so the content can be altered in transit.');
+  if (u.protocol === 'http:') add('plain-http', example ? 'info' : schemeless ? 'medium' : 'low', 'Not encrypted, so the content can be altered in transit.');
   if (/\.(?:sh|bash|ps1|bat|cmd|exe|msi|dmg|pkg|deb|rpm|appimage|scr|jar|zip|7z|rar|tar|tgz|gz)$/i.test(u.pathname) && !isRegistryArtifact(host, u.pathname)) add('executable-or-archive', 'medium', 'The link is to a script, installer or archive.');
 
   // Is the content address fixed, or can the owner change it under the same link?
@@ -513,6 +557,38 @@ function parseSkillsCommand(args) {
   return action;
 }
 
+// An install command inside a message is a hint, and hints still name real
+// packages ("Install it with: npm install -g @devcontainers/cli"), which an
+// agent reading the output may run. But the words after it are often the
+// rest of the sentence: "pip install -e . failed", "brew install did not
+// complete". In a message, a run of arguments that reaches an ordinary
+// English word is dropped as a whole. It counts as a message when it sits
+// inside a quoted string given to a print or log command, or that opens with
+// a log label (ERROR:, FAILED:). A quoted string run by a shell
+// (bash -c "pip install x") is still a step and parsed as one.
+const PRINTER = /(?:^|[\s;&|(`$])(?:echo|printf|print|puts|say|warn\w*|die|fail\w*|error\w*|info|notice|msg|message|logger|log|log_\w+|\w+_log|Write-(?:Host|Output|Warning|Error)|console\.(?:log|error|warn|info))\s*\(?\s*(?:-\w+\s+)*$/i;
+const LOG_LABEL = /^\s*(?:\[?[A-Z]{3,}\]?:|\[[A-Z]{3,}\])/;
+function inMessage(segment, at) {
+  // Find the quote that is open at `at`, if any.
+  let open = null;
+  for (let i = 0; i < at; i++) {
+    const c = segment[i];
+    if (c === '\\') { i++; continue; }
+    if (open === null && (c === '"' || c === "'")) open = { ch: c, at: i };
+    else if (open && c === open.ch) open = null;
+  }
+  if (!open) return false;
+  return PRINTER.test(segment.slice(0, open.at)) || LOG_LABEL.test(segment.slice(open.at + 1, at));
+}
+// "which uv uvx python3" or "command -v npx" asks whether a tool exists; the
+// words after it are other tool names, not packages to fetch and run.
+const LOOKUP = /(?:^|[\s;&|(`])(?:which|whereis|where|type|hash|command\s+-[vV])\s+(?:[\w.+-]+\s+)*$/;
+// A redirection (2>/dev/null, >out.log, <in) ends the arguments it follows,
+// and so does a separator between alternatives ("brew install jq / apt ...").
+const REDIRECT = /^(?:\d*|&)>>?|^<{1,3}/;
+const SEPARATOR = new Set(['/', '-', '--', '\u2013', '\u2014', '||', '&&', '|']);
+const MESSAGE_WORDS = new Set(['did', 'didn\'t', 'not', 'no', 'failed', 'fails', 'fail', 'failure', 'complete', 'completed', 'incomplete', 'succeeded', 'success', 'successful', 'may', 'might', 'must', 'will', 'would', 'could', 'should', 'stay', 'stays', 'extraction', 'error', 'errors', 'warning', 'please', 'again', 'manually', 'yourself', 'missing', 'found', 'needed', 'required', 'requires', 'available', 'unavailable', 'skipped', 'skipping', 'retry', 'retrying', 'done', 'ok', 'aborted', 'aborting', 'exited', 'returned', 'has', 'have', 'had', 'was', 'were', 'been', 'yet', 'still', 'before', 'after', 'because', 'since', 'until', 'while', 'into', 'out', 'up', 'there', 'their', 'they', 'we', 'i', 'my', 'me', 'our', 'its', 'some', 'any', 'every', 'more', 'less', 'other', 'than', 'too', 'very', 'should', 'need', 'needs', 'see', 'try', 'trying', 'tried']);
+
 function parseInstalls(segment, prose) {
   const out = { packages: [], customIndex: false };
   for (const spec of INSTALLERS) {
@@ -520,6 +596,9 @@ function parseInstalls(segment, prose) {
     spec.re.lastIndex = 0;
     let m;
     while ((m = spec.re.exec(segment))) {
+      if (spec.first && LOOKUP.test(segment.slice(0, m.index))) continue;
+      const message = inMessage(segment, m.index);
+      const found = [];
       const tokens = m[1].trim().split(/\s+/).filter(Boolean);
       let skipNext = false;
       let takeNext = false;
@@ -528,6 +607,10 @@ function parseInstalls(segment, prose) {
         // An unquoted word starting with '#' opens a shell comment: the
         // command ends there (`pip install composio # Python`).
         if (raw.startsWith('#')) break;
+        if (REDIRECT.test(raw) || SEPARATOR.has(raw)) break;
+        // In a message, the closing quote ends the command.
+        const closes = message && /["']/.test(raw.slice(1));
+        if (message && MESSAGE_WORDS.has(raw.replace(/^["'(]+|["',.;:)!]+$/g, '').toLowerCase())) { found.length = 0; break; }
         let token = raw.replace(/^["']|["',.;:)]+$/g, '');
         if (skipNext) { skipNext = false; continue; }
         if (token.startsWith('-') && !takeNext) {
@@ -552,10 +635,11 @@ function parseInstalls(segment, prose) {
         if (parsed) {
           const pkg = { eco: spec.eco, exec: Boolean(spec.exec), ...parsed, spec: token };
           if (spec.eco === 'npm' && spec.exec && SKILL_CLIS.has(parsed.name)) pkg.action = parseSkillsCommand(tokens.slice(ti + 1));
-          out.packages.push(pkg);
+          found.push(pkg);
         }
-        if (spec.first || prose || endsSentence) break;
+        if (spec.first || prose || endsSentence || closes) break;
       }
+      out.packages.push(...found);
     }
   }
   return out;
@@ -635,6 +719,14 @@ function extractText(raw, ctx) {
   const idx = lineIndex(clean);
   const lineAt = (offset) => lineOverride ?? idx.lineOf(offset);
   const hiddenRanges = isMarkup ? commentRanges(clean) : [];
+  const fencedSet = new Set();
+  if (isMarkup) {
+    let f = false;
+    for (let n = 1; n <= idx.count; n++) {
+      if (/^\s*(?:```|~~~)/.test(idx.lineText(n))) { f = !f; fencedSet.add(n); continue; }
+      if (f) fencedSet.add(n);
+    }
+  }
   const hiddenAt = (offset) =>
     layer || (hiddenRanges.some(([a, b]) => offset >= a && offset < b) ? 'html-comment' : null);
 
@@ -664,6 +756,10 @@ function extractText(raw, ctx) {
     const context = logicalLine(idx, idx.lineOf(m.index));
     let usage = classifyUsage(context, file);
     let mcp = usage === 'instruction' && MCP_SETUP_RE.test(proseWords(context));
+    if (usage === 'instruction' && !mcp && isMarkup && !fencedSet.has(idx.lineOf(m.index))) {
+      const n = idx.lineOf(m.index);
+      usage = proseUsage(idx.lineText(n), m.index - idx.startOf(n));
+    }
     // A URL on a line of its own (often in a code block) is explained by the
     // lead-in above it: "Add the MCP server to your configuration:".
     if (usage === 'mention' && isMarkup && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
@@ -673,8 +769,13 @@ function extractText(raw, ctx) {
         mcp = MCP_SETUP_RE.test(proseWords(lead));
       }
     }
+    // A run or download line that is only a teaching example (see flags.mjs)
+    // is described, not done: the link is a mention.
+    const exampleAt = (n, off) => isMarkup && !layer && isExampleCommand(idx.lineText(n), off - idx.startOf(n), { fenced: fencedSet.has(n) });
+    const example = usage !== 'mention' && exampleAt(idx.lineOf(m.index), m.index);
+    if (example) usage = 'mention';
     out.urls.push({
-      url: u.href, file, line, templated, schemeless: false, mcp,
+      url: u.href, file, line, templated, schemeless: false, mcp, example,
       usage, readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
     });
   }
@@ -691,9 +792,12 @@ function extractText(raw, ctx) {
       let u;
       try { u = new URL(`http://${token}`); } catch { continue; }
       const context = logicalLine(idx, idx.lineOf(m.index));
+      const n = idx.lineOf(m.index);
+      const at = m.index + m[0].indexOf(tokens[i]);
+      const example = isMarkup && !layer && isExampleCommand(idx.lineText(n), at - idx.startOf(n), { fenced: fencedSet.has(n) });
       out.urls.push({
-        url: u.href, file, line: lineAt(m.index), templated: false, schemeless: true,
-        usage: classifyUsage(context, file), readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
+        url: u.href, file, line: lineAt(m.index), templated: false, schemeless: true, example,
+        usage: example ? 'mention' : classifyUsage(context, file), readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
       });
     }
   }
@@ -863,9 +967,10 @@ export function buildInventory(files) {
       // quotes the attack. They keep full weight in remote and hidden content.
       const quoted = LOCAL_DOWNGRADE[f.id];
       findings.push({
-        id: f.id, severity: quoted || f.severity, file: file.path, line: f.samples[0]?.line, count: f.count, excerpt: f.samples[0]?.excerpt,
+        id: f.id, severity: (!f.context && quoted) || f.severity, file: file.path, line: f.samples[0]?.line, count: f.count, excerpt: f.samples[0]?.excerpt,
+        ...(f.context ? { context: f.context } : {}),
         ...(f.id === 'possible-exfiltration' && f.samples[1] ? { also: { line: f.samples[1].line, excerpt: f.samples[1].excerpt } } : {}),
-        why: quoted ? `${f.why} Skills that warn about attacks sometimes quote such phrases, so check which this is.` : f.why,
+        why: quoted && !f.context ? `${f.why} Skills that warn about attacks sometimes quote such phrases, so check which this is.` : f.why,
       });
     }
     findings.push(...res.findings);
@@ -884,7 +989,8 @@ export function buildInventory(files) {
         };
         urls.set(occ.url, ref);
       }
-      ref.occurrences.push({ file: occ.file, line: occ.line, usage: occ.usage, hidden: occ.hidden, excerpt: occ.excerpt });
+      ref.occurrences.push({ file: occ.file, line: occ.line, usage: occ.usage, hidden: occ.hidden, excerpt: occ.excerpt, ...(occ.example ? { example: true } : {}) });
+      ref.example = (ref.example ?? true) && Boolean(occ.example);
       ref.templated ||= occ.templated;
       ref.schemeless ||= occ.schemeless;
       if (occ.usage === 'download') ref.readOnly = (ref.readOnly ?? true) && occ.readOnly;
@@ -920,6 +1026,7 @@ export function buildInventory(files) {
     ref.immutable = immutable;
     ref.severity = assessUrl(ref);
     delete ref.readOnly;
+    if (!ref.example) delete ref.example;
   }
   for (const ref of packages.values()) {
     ref.usage = ref.exec ? 'execute' : 'download';
