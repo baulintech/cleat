@@ -103,6 +103,43 @@ folder to grow with the number of links. Lock with `--no-snapshots` to keep
 only the fingerprints; `verify` then still detects every change but cannot
 show the changed lines.
 
+## If you already pin your skills
+
+If your repository already pins and reviews its skills, Cleat checks your
+pinning in CI. Lock your reviewed skills once (`lock` and commit `.cleat`),
+then run the daily `verify` workflow above with `strict: true`.
+
+It catches gaps that manual pinning can miss over time:
+
+- **A skill added later without a lock.** `verify` checks every skill folder
+  under `path` and fails if a new skill has no lockfile in `.cleat` (and a PR
+  `scan` flags any unpinned links or packages it introduces).
+- **A locked file or pinned target that changed.** Every file in the skill
+  (including any bundled snapshot or archive) and every commit-pinned link is
+  hashed in `.cleat`. If a file is edited without re-locking, or an immutable
+  link starts serving different bytes, `verify` fails.
+- **Remote content behind an unpinned link or package.** When a skill still
+  contains an unpinned link or package and what it points to changes upstream,
+  `verify` catches the drift even though the skill's files are unchanged.
+- **Skipped checks.** With `strict: true`, a run fails if any locked link the
+  skill acts on, or any locked package, could not be checked.
+
+Even when everything passes, the job summary shows coverage counts for every
+skill so you can see nothing was skipped:
+
+```markdown
+## Cleat verify
+
+Checked 2 skill(s). Fails at **medium** or above.
+
+| Skill | Result | Worst | Items | Coverage |
+|---|---|---|---|---|
+| .claude/skills/doc-helper | pass: unchanged since lock |  | 0 | links 2/2 compared; packages 1/1 compared |
+| .claude/skills/release-notes | pass: unchanged since lock |  | 0 | links 1/1 compared; packages 0/0 compared |
+
+A clean result means nothing was found from here, not that a skill is safe. Cleat reads skills; it never runs them.
+```
+
 ## Show findings in the Security tab
 
 GitHub code scanning can track Cleat's findings in the repository's
