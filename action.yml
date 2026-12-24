@@ -63,6 +63,26 @@ inputs:
       github/codeql-action/upload-sarif. The path is in the "sarif" output.
     required: false
     default: 'false'
+  ai:
+    description: >
+      scan only. Also send each skill's text files to an AI model for a second opinion, using
+      your own API key (ai-key). It can add a warning, never remove one. Off by default.
+    required: false
+    default: 'false'
+  ai-key:
+    description: >
+      API key for the AI check. Pass a repository secret, never the key itself. Without one
+      (for example on pull requests from forks) the summary says the AI check did not run.
+    required: false
+    default: ''
+  ai-model:
+    description: Model for the AI check. Default is claude-haiku-5-5 at api.anthropic.com.
+    required: false
+    default: ''
+  ai-url:
+    description: Address of another AI service that speaks the OpenAI chat format. Needs ai-model.
+    required: false
+    default: ''
 
 outputs:
   skills:
@@ -100,6 +120,10 @@ runs:
         CLEAT_STRICT: ${{ inputs.strict }}
         CLEAT_REGISTRY: ${{ inputs.registry }}
         CLEAT_SARIF: ${{ inputs.sarif }}
+        CLEAT_AI: ${{ inputs.ai }}
+        CLEAT_AI_KEY: ${{ inputs.ai-key }}
+        CLEAT_AI_MODEL: ${{ inputs.ai-model }}
+        CLEAT_AI_URL: ${{ inputs.ai-url }}
       run: |
         if ! command -v node >/dev/null 2>&1; then
           echo "::error title=Cleat::Node.js 18 or newer is needed. Add actions/setup-node before this step."

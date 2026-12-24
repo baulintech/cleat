@@ -182,6 +182,18 @@ rated one or two levels lower than in remote or hidden content. Skills that
 warn about attacks often quote these phrases. In remote content they keep full
 weight.
 
+### The AI check
+
+Only with `--ai`. `ai.status` is `ran` or `not-run` (with `ai.why`), and
+`ai.coverage` lists files that were cut, left out for length or kept back
+because they usually hold secrets. A `flag` answer adds one finding:
+
+| Flag | What it means |
+|---|---|
+| ai-review | An AI model read the skill and judged that something in it does not serve the person using it. Always medium. `reason` is the model's own words and `excerpt` is the text it pointed at. Both are untrusted, and the model can be wrong. |
+
+Any other answer adds nothing and does not mean the skill is safe.
+
 ### Warnings and teaching examples
 
 Two shapes in a skill's own Markdown look like an attack but are not one.

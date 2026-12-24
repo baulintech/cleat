@@ -10,6 +10,7 @@ import { toSarif } from './lib/sarif.mjs';
 import { SEVERITIES, rank, VERSION } from './lib/util.mjs';
 import { shouldShowBanner, renderBanner } from './lib/banner.mjs';
 import { recogniseCleat } from './lib/self.mjs';
+import { aiSettings, aiReview, applyAiReview, DEFAULT_MODEL } from './ai-review.mjs';
 
 const HELP = `cleat ${VERSION}
 
@@ -23,6 +24,14 @@ Options:
   --json             Print the full result as JSON instead of text
   --sarif FILE       scan only: also write the findings as SARIF 2.1.0 to FILE, for
                      GitHub code scanning (file paths are relative to this folder)
+  --ai               scan only: also send the skill's text files to an AI model for
+                     a second opinion, with your own API key. It can add a
+                     warning, never remove one. Set the key in CLEAT_AI_KEY (or
+                     ANTHROPIC_API_KEY for the default service). Without a key
+                     the scan still runs and says the AI check did not
+  --ai-model NAME    Model to use (default: ${DEFAULT_MODEL} at api.anthropic.com)
+  --ai-url URL       Use another service that speaks the OpenAI chat format, or a
+                     model on this computer, for example http://localhost:11434/v1
   --offline          Do not fetch anything (inventory and local checks only)
   --mcp              Also read the tool list of each MCP server the skill tells
                      the agent to add, and fingerprint it (no tool is called)
@@ -56,13 +65,14 @@ Cleat only reads. It never runs the skill it is checking and never executes
 anything it downloads. What leaves your machine: requests to the links the
 skill contains, a registry lookup for each npm or PyPI package name (unless
 --no-registry), MCP tool-list requests with --mcp, and one github.com request
-per linked owner with --check-owners. --offline sends nothing.
+per linked owner with --check-owners. The skill's files are sent only with
+--ai, to the AI service you chose. --offline sends nothing.
 `;
 
 function parseArgs(argv) {
   const args = { _: [] };
-  const takesValue = new Set(['--state-dir', '--max-fetch', '--max-mentions', '--timeout', '--fail-on', '--sarif']);
-  const flags = new Set(['--json', '--offline', '--mcp', '--check-owners', '--no-snapshots', '--no-registry', '--strict', '--allow-partial', '--help', '--version']);
+  const takesValue = new Set(['--state-dir', '--max-fetch', '--max-mentions', '--timeout', '--fail-on', '--sarif', '--ai-model', '--ai-url']);
+  const flags = new Set(['--json', '--ai', '--offline', '--mcp', '--check-owners', '--no-snapshots', '--no-registry', '--strict', '--allow-partial', '--help', '--version']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (takesValue.has(a)) {
@@ -164,6 +174,11 @@ async function main() {
   if (args.strict && command !== 'verify') throw new Error('--strict only applies to verify.');
   if (args.strict && args.offline) throw new Error('--strict checks that remote content was compared, so it cannot be used with --offline.');
 
+  if (args.ai && command !== 'scan') throw new Error('--ai works with scan only.');
+  if (args.ai && args.offline) throw new Error("--ai sends the skill's text to an AI service, so it cannot be used with --offline.");
+  if (!args.ai && (args['ai-model'] !== undefined || args['ai-url'] !== undefined)) throw new Error('--ai-model and --ai-url only apply with --ai.');
+  const ai = args.ai ? aiSettings({ url: args['ai-url'], model: args['ai-model'] }) : null;
+
   const stateDir = args['state-dir'] ? await canonical(args['state-dir']) : await findStateDir(dir);
   const { report, snapshots } = await scanSkill(dir, {
     offline: Boolean(args.offline),
@@ -180,6 +195,7 @@ async function main() {
     // still listed, but it does not fail the run. Recognised by content only.
     const self = await recogniseCleat(dir);
     if (self) report.self = { cleat: self.version, match: self.match };
+    if (ai) applyAiReview(report, self ? { status: 'not-run', why: 'this is Cleat itself, unmodified' } : await aiReview(dir, ai));
     if (args.sarif) {
       const sarif = toSarif([{ dir, report }], { baseDir: await canonical('.') });
       await writeFile(resolve(args.sarif), JSON.stringify(sarif, null, 2) + '\n');

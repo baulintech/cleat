@@ -46,6 +46,24 @@ export function describeSkillAction(a) {
   }
 }
 
+// The AI check in a line or two. Its answer is only an opinion, so anything
+// but a warning is reported as "no warning", never as a sign of safety.
+export function aiSummary(ai) {
+  if (ai.status !== 'ran') return `NOT RUN: ${ai.why}`;
+  const c = ai.coverage;
+  const gaps = [
+    c.filesCut.length ? `${c.filesCut.length} file(s) cut` : '',
+    c.filesLeftOut.length ? `${c.filesLeftOut.length} left out for length` : '',
+    c.filesWithheld.length ? `${c.filesWithheld.length} kept back as likely secrets` : '',
+  ].filter(Boolean);
+  return `${ai.verdict === 'flag' ? 'WARNING, see "ai-review" below' : 'no warning, which does not mean safe'} (${excerpt(ai.model, 60)}; ${c.filesSent} file(s) read${gaps.length ? `, ${gaps.join(', ')}` : ''})`;
+}
+function aiLines(ai) {
+  const out = [`AI check: ${excerpt(aiSummary(ai), 300)}`];
+  if (ai.status === 'ran') out.push(`          The skill's text was sent to ${excerpt(ai.service, 80)}.`);
+  return out;
+}
+
 const ACTION_ORDER = { install: 0, use: 1, sync: 2, update: 3, remove: 4, other: 5, search: 6, create: 7, list: 8, none: 9 };
 
 export function renderScan(report, { minSeverity = 'info' } = {}) {
@@ -76,6 +94,7 @@ export function renderScan(report, { minSeverity = 'info' } = {}) {
       out.push('          The verdict covers only what was read. See the "truncated", "long-lines", "unreachable" and "not-inspected" items below.');
     }
   }
+  if (report.ai) out.push(...aiLines(report.ai));
   out.push('');
   const r = s.references;
   out.push(`Outside links: ${r.total}  (run as code: ${r.execute}, downloaded: ${r.download}, agent told to read: ${r.instruction}, plain mentions: ${r.mention})`);
@@ -157,6 +176,7 @@ export function renderScan(report, { minSeverity = 'info' } = {}) {
     for (const f of findings) {
       out.push('', `${TAG(f.severity)}${f.id}  ${f.file}${f.line ? `:${f.line}` : ''}${f.layer ? ` (inside ${f.layer})` : ''}${f.count > 1 ? `  x${f.count}` : ''}`);
       out.push(`      - ${f.why}`);
+      if (f.reason) out.push(`      model's reason, untrusted> ${excerpt(f.reason, 300)}`);
       if (f.excerpt) out.push(quote(f.excerpt));
       if (f.also) {
         out.push(`      and at line ${f.also.line}:`);

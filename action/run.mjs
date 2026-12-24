@@ -11,6 +11,7 @@ import { join, resolve, relative, dirname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { toSarif } from '../skills/cleat/scripts/lib/sarif.mjs';
+import { aiSummary } from '../skills/cleat/scripts/lib/report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, '..', 'skills', 'cleat', 'scripts', 'cleat.mjs');
@@ -33,6 +34,9 @@ const annotate = input('ANNOTATE', 'true') === 'true';
 const strict = input('STRICT', 'false') === 'true';
 const registry = input('REGISTRY', 'true') !== 'false';
 const sarif = input('SARIF', 'false') === 'true';
+const ai = input('AI', 'false') === 'true';
+const aiModel = input('AI_MODEL');
+const aiUrl = input('AI_URL');
 const paths = input('PATH', '.').split(/\r?\n|,/).map((p) => p.trim()).filter(Boolean);
 
 const isSkillFile = (name) => /^skill\.md$/i.test(name);
@@ -83,6 +87,9 @@ function runCleat(dir) {
   if (strict && command === 'verify') args.push('--strict');
   if (failOn) args.push('--fail-on', failOn);
   if (maxFetch) args.push('--max-fetch', maxFetch);
+  if (ai) args.push('--ai');
+  if (ai && aiModel) args.push('--ai-model', aiModel);
+  if (ai && aiUrl) args.push('--ai-url', aiUrl);
   if (stateDir) args.push('--state-dir', resolve(workspace, stateDir));
   const res = spawnSync(process.execPath, args, {
     encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...env, CLEAT_NO_BANNER: '1' },
@@ -129,7 +136,7 @@ function itemsOf(run) {
     });
   }
   for (const f of r.findings ?? []) {
-    items.push({ severity: f.severity, title: f.id, why: f.why, file: f.file, line: f.line });
+    items.push({ severity: f.severity, title: f.id, why: f.reason ? `${f.why} The model's reason: ${f.reason}` : f.why, file: f.file, line: f.line });
   }
   return items.sort((a, b) => rank(b.severity) - rank(a.severity));
 }
@@ -155,9 +162,13 @@ function main() {
   if (maxFetch && !/^[1-9]\d*$/.test(maxFetch)) return fail('max-fetch must be a positive whole number.');
   if (strict && command !== 'verify') return fail('strict only applies to command: verify.');
   if (strict && offline) return fail('strict cannot be used with offline: nothing remote would be compared.');
-  for (const [name, value] of [['STRICT', 'false'], ['REGISTRY', 'true'], ['SARIF', 'false']]) {
+  for (const [name, value] of [['STRICT', 'false'], ['REGISTRY', 'true'], ['SARIF', 'false'], ['AI', 'false']]) {
     if (!['true', 'false'].includes(input(name, value))) return fail(`${name.toLowerCase()} must be "true" or "false".`);
   }
+
+  if (ai && command !== 'scan') return fail('ai only applies to command: scan.');
+  if (ai && offline) return fail('ai sends skill text to an AI service, so it cannot be used with offline.');
+  if (!ai && (aiModel || aiUrl)) return fail('ai-model and ai-url only apply with ai: true.');
 
   const skills = [];
   for (const p of paths) {
@@ -216,6 +227,13 @@ function main() {
     }
     const mark = run.status === 0 ? 'pass' : run.status === 1 ? 'FAIL' : 'ERROR';
     out.push(`| ${md(rel(run.dir))} | ${mark}: ${md(result)} | ${md(worst)} | ${count} | ${md(coverage)} |`);
+  }
+  // A missing key (as on pull requests from forks) must not look like a clean AI check.
+  if (ai) {
+    out.push('', '### AI check', '');
+    for (const run of runs) if (run.json?.ai) out.push(`- ${md(rel(run.dir))}: ${md(aiSummary(run.json.ai))}`);
+    const notRun = runs.filter((run) => run.json?.ai && run.json.ai.status !== 'ran' && !isSelf(run));
+    if (notRun.length) process.stdout.write(`::warning title=Cleat AI check not run::${escapeData(`The AI check did not run for ${notRun.length} skill(s): ${notRun[0].json.ai.why}. The rest of the scan did.`)}\n`);
   }
   // What could not be checked, per skill, so "unchanged" is never read as more than it is.
   for (const run of runs) {

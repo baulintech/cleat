@@ -141,6 +141,32 @@ full record.
 Code scanning is free for public repositories. Private repositories need
 GitHub Code Security.
 
+## Add the AI check
+
+An AI model can read each skill as well, which can catch attacks written in plain
+English that Cleat's rules miss. It uses your own API key and is off by default.
+
+```yaml
+      - uses: baulintech/cleat@v0.8.0
+        with:
+          path: .claude/skills
+          ai: 'true'
+          ai-key: ${{ secrets.CLEAT_AI_KEY }}
+```
+
+Add the key under **Settings, Secrets and variables, Actions** in your
+repository. Never write it in the workflow file.
+
+- The text of each skill's files is sent to the AI service, `api.anthropic.com`
+  unless you set `ai-url` and `ai-model`. You pay that service for each run, so
+  limit the workflow to changes under your skills folder, as above.
+- It can only add a warning. Warnings are medium, so they do not fail the step
+  unless `fail-on` is `medium` or lower.
+- GitHub does not give secrets to pull requests from forks. The scan still runs
+  there, and the summary says **NOT RUN** for the AI check. Do not switch to
+  `pull_request_target` to get round this: it would hand your secrets to a
+  workflow that handles code from strangers.
+
 ## Inputs
 
 | Input | Default | What it does |
@@ -155,6 +181,10 @@ GitHub Code Security.
 | `state-dir` | nearest `.cleat` above each skill | Where lockfiles live, relative to the repository. |
 | `annotate` | `true` | Add findings as annotations on the files. |
 | `sarif` | `false` | Also write the findings as SARIF 2.1.0 for code scanning (`scan` only). |
+| `ai` | `false` | Also have an AI model read each skill (`scan` only). Sends the skill's text to that service. |
+| `ai-key` | none | API key for the AI check. Pass a repository secret. |
+| `ai-model` | `claude-haiku-5-5` | Model for the AI check. |
+| `ai-url` | Anthropic | Another service that speaks the OpenAI chat format. Needs `ai-model`. |
 
 ## Outputs
 

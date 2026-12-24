@@ -22,7 +22,8 @@ will:
    skill's own files have not.
 
 It needs Node 18 or newer and nothing else. No packages, no account, no API
-key. Your skill files never leave your machine. Cleat does make network
+key. Your skill files stay on your machine unless you turn on the optional
+[AI check](#optional-ai-check) with an API key. Cleat does make network
 requests: to the links the skill itself contains, and, for each npm or PyPI
 package the skill installs, a lookup of that package's name on the public
 registry (`registry.npmjs.org` or `pypi.org`). If your package names are
@@ -230,6 +231,39 @@ DRIFT DETECTED. 2 change(s) need review before you keep using this skill.
       - The content behind this link has changed since it was locked. New red flags: pipe-to-shell. 1 line(s) added, 1 removed.
 ```
 
+## Optional AI check
+
+Cleat's rules catch known patterns. They often miss attacks written in plain
+English. You can also have an AI model read the skill and say whether anything
+in it does not serve you. It is off by default, and there are two ways to use it:
+
+- **Your own agent, no API key.** In Claude Code, Codex or similar, ask: "use
+  Cleat to check this skill, with the AI check". The agent you already use
+  reads the skill with [Cleat's review rules](skills/cleat/references/ai-review.md).
+- **Your own API key,** for the command line and the
+  [GitHub Action](docs/github-action.md#add-the-ai-check):
+
+  ```bash
+  export CLEAT_AI_KEY=...   # an Anthropic key, kept out of your shell history
+  node skills/cleat/scripts/cleat.mjs scan path/to/skill --ai
+  ```
+
+  The default is `claude-haiku-5-5` from Anthropic. `--ai-model` picks another
+  model. `--ai-url` and `--ai-model` together use any service that speaks the
+  OpenAI chat format, or a model on your own computer, such as
+  `--ai-url http://localhost:11434/v1`, which needs no key.
+
+What to know before you turn it on:
+
+- **It can add a warning, never remove one.** A warning is rated medium, so it
+  changes "no red flags" to "review" and does not fail a scan unless you set
+  `--fail-on medium`.
+- **With a key, the skill's text files are sent to the service you chose,** and
+  you pay that service. Files that usually hold secrets (`.env`, private keys)
+  are kept back. Use the agent or a local model for skills that are private.
+- **It can be wrong, and a skill can try to mislead it.** "No warning" does not
+  mean safe. If the check could not run, the report says so.
+
 ## How it stays safe
 
 The links inside a skill under review are chosen by a possible attacker, so
@@ -248,7 +282,7 @@ Details are in [`threat-model.md`](skills/cleat/references/threat-model.md).
 
 ## What leaves your machine
 
-Cleat never uploads a skill's files. These are all the requests it makes:
+Cleat uploads a skill's files only if you use `--ai`. These are all the requests it makes:
 
 | Request | When | What it reveals |
 |---|---|---|
@@ -256,6 +290,7 @@ Cleat never uploads a skill's files. These are all the requests it makes:
 | `GET https://registry.npmjs.org/<name>/latest` or `https://pypi.org/pypi/<name>/json` | For each npm or PyPI package the skill installs, up to 30 per skill (not `--offline` or `--no-registry`) | Each package name, to npm or PyPI |
 | MCP `initialize` and `tools/list` | Only with `--mcp` | The MCP server address, to that server |
 | `GET https://github.com/<owner>` | Only with `--check-owners` | Each GitHub owner name, to GitHub |
+| `POST` to the AI service you chose (`api.anthropic.com` by default) | Only with `--ai` | The text of the skill's files, up to 200,000 characters, and your API key, to that service |
 
 `--no-registry` turns the package lookups off, for skills that install
 internal packages whose names should stay private. Cleat then cannot tell if
@@ -344,14 +379,16 @@ Any agent that loads skills from a `SKILL.md` file, including Claude Code,
 Codex and Cursor. It also runs on its own with Node.js 18 or newer, and in CI.
 
 **Does it run the skill or send my files anywhere?**
-It never runs the skill or uploads its files. It fetches the links in the
+It never runs the skill, and it uploads its files only if you turn on the AI
+check with an API key (`--ai`). It fetches the links in the
 skill, read-only, through a fetcher that refuses private and local addresses,
 and looks up the names of npm and PyPI packages the skill installs on those
 public registries. Use `--no-registry` to keep package names private, or
 `--offline` to send nothing. See [What leaves your machine](#what-leaves-your-machine).
 
 **Is it free?**
-Yes. Cleat is MIT licensed, with no account, API key or dependencies.
+Yes. Cleat is MIT licensed, with no account, API key or dependencies. If you
+turn on the AI check with your own key, your AI provider charges you for it.
 
 ## Develop
 

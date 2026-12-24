@@ -57,7 +57,8 @@ will be closed.
 2. **Every change comes with a test.** Bug fixes get a test that fails before
    the fix.
 3. **Cleat never runs what it scans.** It reads and fingerprints content. Keep
-   it that way, and keep all network access going through `safeFetch`.
+   it that way, and keep all network access going through `safeFetch`. The one exception is the
+   optional AI check, which calls an address the person chose.
 4. **Fixtures stay fake.** Test skills must not point at real hosts. Use the
    fake network (`fakeNet`) in `test/cleat.test.mjs`, as the existing tests do.
 

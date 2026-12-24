@@ -76,6 +76,23 @@ fetcher is the most sensitive part of the tool.
 - The skill's instructions tell the agent to treat those quotations as
   evidence and never to act on them.
 
+## The optional AI check
+
+Off unless the person asks for it. See `ai-review.md` for the rules it uses.
+
+- A skill can be written to mislead the model, so its answer can only add a
+  medium warning. It cannot lower a severity, a verdict or an exit code.
+- The skill's text sits between markers that hold a random value made for that
+  run, so a skill cannot fake the end of its own text.
+- With `--ai`, the key is read from the environment, sent to one address chosen
+  by the person, never printed, and never sent on: redirects are refused.
+  `ANTHROPIC_API_KEY` is only ever sent to Anthropic.
+- A refusal, a cut-off or unreadable answer, or a missing key is reported as
+  "not run", never as "no warning".
+- When the person's own agent does the reading, that agent has other tools. A
+  skill that talks it into using one is the main risk, so `SKILL.md` tells it
+  to use only its file reading tool, and to skip skills already rated high risk.
+
 ## What Cleat does not do
 
 - **It does not run the skill.** Behaviour that only appears at run time is
