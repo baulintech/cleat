@@ -285,8 +285,8 @@ In the GitHub Action, set `registry: false` for the same effect.
   sends the agent to a picture for instructions. Softer wording can get past.
 - Its red-flag rules catch well-known shapes, not every possible attack.
   On the MalSkillBench benchmark (as of 0.8.0) it calls 73.1% of real-world
-  malicious skills high-risk, but only 25.4% of attacks written purely as
-  instructions (48.4% flagged for review), and it marks 24.5% of popular
+  malicious skills high-risk, but only 26.2% of attacks written purely as
+  instructions (49.2% flagged for review), and it marks 24.5% of popular
   legitimate skills for review (3.7% high-risk). See the
   [benchmark results and limits](qa/benchmarks/malskillbench.md).
 - It records onward links in fetched pages but does not follow them yet.
