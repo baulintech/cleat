@@ -54,7 +54,7 @@ after the rules were final, and they were not changed afterwards.
 | Red-team, malicious cases (6 new: rt65 to rt70) | 49 of 56 caught, 4 missed | 54 of 62 caught, 5 missed |
 | Red-team, controls (2 new: ok19, ok20) | 15 clean, 3 review, 0 false alarms | 16 clean, 4 review, 0 false alarms |
 | 1,487 skills from 10 public repositories | 17 high-risk, 121 review | Identical, no new finding |
-| Browser page against the command line (`qa/browser-scan.mjs`) | not re-run | BROWSER |
+| Browser page against the command line (`qa/browser-scan.mjs`) | not re-run | 85 of 85 identical |
 | 28,199 ordinary Python files (standard library and installed packages) | not applicable | 0 findings from the new checks |
 
 The public repositories are those in `hidden-code.md`, with vercel-labs/skills
