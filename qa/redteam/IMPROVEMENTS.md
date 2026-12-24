@@ -247,6 +247,16 @@ block.
   to follow it (rt64). Catching it needs text recognition. Details:
   `qa/images.md`.
 
+### Next release: attacks written in Python
+
+- **Download and run** is the new finding `download-and-run` (rt65, rt69).
+- **Fetched or decrypted text run as code** is the new high finding
+  `runs-fetched-code` (rt68).
+- **Lasting administrator rights** is the new finding `admin-rights` (rt66).
+- **A shell over a socket in Python** is now `reverse-shell` (rt67).
+- **Known gap**: one file downloads the program and another starts it (rt70).
+  Details and false alarms: `qa/python-attacks.md`.
+
 ## How to use this list
 
 Fix in priority order, one rule at a time. For each fix: change the rule, run

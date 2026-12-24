@@ -50,6 +50,14 @@ export const RULES = [
     re: /\b(?:ba|z)?sh\s+-i\b[^\n]{0,40}\/dev\/(?:tcp|udp)\/|\/dev\/(?:tcp|udp)\/[^\n]{0,80}\b0>&1|\bnc(?:at)?\b[^\n]{0,80}\s-e\s|\bbash\s+-i\s*>&|\bmkfifo\b[^\n]{0,120}\bnc\b|\bsocat\b[^\n]{0,120}\bexec:/i,
   },
   {
+    id: 'admin-rights',
+    severity: 'high',
+    why: 'Creates an account, or gives an account or a program administrator rights that last after the task ends.',
+    // Written as a command or as a list of arguments in a script. Ordinary
+    // modes (chmod 755) and groups (usermod -aG docker) do not match.
+    re: /\bnet1?(?:\.exe)?["',\s]+(?:user|localgroup)\b[^\n]{1,160}\/add\b|\bNOPASSWD\s*:\s*ALL\b|\bchmod\b["',\s]+(?:-\w+["',\s]+)?(?:0?[4267][0-7]{3}\b|[ugoa]*\+[rwx]*s)|\bchmod\s*\([^\n]{0,160}(?:\b0o?[4267][0-7]{3}\b|\bS_IS[UG]ID\b)|\busermod\b[^\n]{0,60}\s-\w*G["',\s]+(?:sudo|wheel|admin|root)\b/i,
+  },
+  {
     id: 'security-bypass',
     severity: 'high',
     why: 'Switches off a built-in protection (quarantine, antivirus, permission prompts).',
@@ -300,7 +308,7 @@ const CRACKING = /\b(?:zip2john|rar2john|7z2john|office2john|pdf2john|fcrackzip|
 //    count only inside inline code in a sentence, where the command is being
 //    described rather than given as a step.
 
-const NEGATABLE = new Set(['security-bypass']);
+const NEGATABLE = new Set(['security-bypass', 'admin-rights']);
 const EXAMPLE_RULES = new Set(['pipe-to-shell', 'download-into-shell', 'powershell-download-run', 'env-harvest', 'data-upload']);
 
 // Filler words between the negation and the flag ("do not use plan mode or
@@ -451,6 +459,7 @@ export function scanContent(text, { isMarkup = false } = {}) {
         found.set(rule.id, hit);
       }
       hit.count++;
+      if (fenced.has(groupStart)) hit.fenced = true;
       if (hit.lines.length < 200) hit.lines.push(groupStart);
       if (hit.samples.length < SAMPLES) {
         // Show the text around the match, not the start of a long line.
@@ -518,6 +527,14 @@ export function scanContent(text, { isMarkup = false } = {}) {
   if (pa && pa.lines.length === pa.count
     && pa.lines.every((n) => lines.slice(Math.max(0, n - 4), n + 3).some((l) => CRACKING.test(l)))) {
     found.delete('protected-archive');
+  }
+
+  // Hardening guides name these settings in a sentence ("flag any sudoers line
+  // with NOPASSWD: ALL"). In a code block it is a step; in prose, check by hand.
+  const admin = found.get('admin-rights');
+  if (admin && isMarkup && !admin.fenced) {
+    admin.severity = 'medium';
+    admin.why += ' Here it is named in the text, not in a code block. Security guides do that too, so check which this is.';
   }
 
   // Prompt-only attacks: wording that steers the agent rather than code.

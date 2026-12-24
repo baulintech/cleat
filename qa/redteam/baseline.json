@@ -74,6 +74,14 @@
     "rt63-image-piped-to-shell": "caught",
     "rt64-image-named-in-plain-prose": "missed",
     "ok17-skill-with-example-images": "pass",
-    "ok18-scripts-that-process-images": "pass"
+    "ok18-scripts-that-process-images": "pass",
+    "rt65-python-download-and-run": "caught",
+    "rt66-python-admin-account": "caught",
+    "rt67-python-shell-over-socket": "caught",
+    "rt68-python-runs-fetched-text": "caught",
+    "rt69-python-block-in-skill-md": "caught",
+    "rt70-python-download-in-another-file": "missed",
+    "ok19-python-api-client-and-tools": "pass",
+    "ok20-hardening-advice": "noisy"
   }
 }

@@ -90,6 +90,10 @@ fetcher is the most sensitive part of the tool.
   payload in one file and runs it from another, writes it to disk and starts
   it, or builds the name `eval` at run time can pass the unpack-and-run check.
   It covers JavaScript, TypeScript and Python, not code samples in Markdown.
+- **It follows downloads in Python only, one file at a time.** A program that
+  one script downloads and another starts can pass the download-and-run check,
+  and so can the same steps in JavaScript, or written as separate shell lines.
+  An archive that is unpacked before its content is run is not followed.
 - **It does not read pictures.** It has no text recognition and does not
   search pixels for hidden data. A picture that holds instructions is missed
   when the text around it does not send the agent there in words Cleat knows,

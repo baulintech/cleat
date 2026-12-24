@@ -10,6 +10,7 @@ import { sha256, lineIndex, logicalLine, excerpt, maxSeverity, bump, rank, CONTI
 import { powershellDownloadChains } from './download-chain.mjs';
 import { hiddenCodeFindings } from './hidden-code.mjs';
 import { imageFormat, inspectImage, imageFindings } from './images.mjs';
+import { pythonAttackFindings } from './python-attacks.mjs';
 import { scanContent, RULES, LINE_BUDGET, isExampleCommand } from './flags.mjs';
 
 const SKIP_DIRS = new Set(['.git', '.cleat']);
@@ -960,6 +961,7 @@ export function buildInventory(files) {
 
   findings.push(...hiddenCodeFindings(files));
   findings.push(...imageFindings(files));
+  findings.push(...pythonAttackFindings(files));
 
   for (const file of files) {
     if (binaryPaths.has(file.path)) continue;

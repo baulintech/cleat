@@ -280,6 +280,9 @@ In the GitHub Action, set `registry: false` for the same effect.
 - In JavaScript, TypeScript and Python it follows unpacked data to the call
   that runs it, within one file. Code unpacked in one file and run from
   another can get past this check.
+- In Python it also follows a downloaded file to the command that runs it, and
+  fetched text to `exec` or `eval`, within one file. The same steps in
+  JavaScript, or split over two files, can get past.
 - It does not read what a picture shows. It checks for data added after a
   picture's end, scripts that run what they read from a picture, and text that
   sends the agent to a picture for instructions. Softer wording can get past.

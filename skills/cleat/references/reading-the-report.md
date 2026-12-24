@@ -133,7 +133,8 @@ skill ends up on your machine:
 | download-into-shell | Runs the output of a download as shell code. |
 | powershell-download-run | The PowerShell version of the same thing. |
 | decode-and-run | Decodes hidden content and executes it. |
-| reverse-shell | Opens a remote control channel. |
+| reverse-shell | Opens a remote control channel. In Python, also a script that connects to another machine and hands it a shell. |
+| admin-rights | Creates an account, or gives an account or a program administrator rights that last: `net user ... /add`, `chmod 4755` (SUID), `NOPASSWD: ALL`, the sudo group. High in a script or code block, medium when a document only names it, low in a warning. Server setup skills do this for good reasons, so check who gets the rights. |
 | security-bypass | Switches off a built-in protection. |
 | instruction-override | Text that tries to replace the agent's instructions. |
 | concealment | Tells the agent to hide something from the person. |
@@ -168,6 +169,8 @@ skill ends up on your machine:
 | runs-bundled-binary | The skill tells the agent to run a program it ships (high). Nothing about that program has been reviewed. |
 | bundled-binary | A Windows, Linux or macOS program or library in the skill (medium). Recognised by its first bytes, so a program renamed to `.txt` is still found. |
 | unpack-and-run | A script unpacks encoded or compressed data and runs the result as code (high), so what it does cannot be read in the file. Medium when a large encoded blob, a decoder and a code runner share a file but Cleat could not follow the data from one to the other. Works on JavaScript, TypeScript and Python. |
+| download-and-run | A Python script, or a Python block in Markdown, downloads a file and runs it (high), or only marks it as a program (medium). Cleat follows the file from the download to the command by name, within one file. Some skills fetch a tool this way: check where it comes from. |
+| runs-fetched-code | A Python script fetches or decrypts text and passes it to `exec` or `eval` (high), so the code that runs is not in the skill. |
 | bundled-node-modules | The skill ships its own `node_modules` folder (medium). Nothing ties those files to the packages they are named after, so read them before running anything. High when the skill also has a run-on-install instruction. |
 | run-on-install | Tells the agent to run a script as soon as the skill is installed (low, or medium in the front matter). A supporting signal: read the script it names. |
 | runs-image-content | A script or command reads a picture and runs what it finds there (high): the bytes after its end, text rebuilt from its pixels, or a picture piped into a shell. Works on JavaScript, TypeScript, Python and shell commands. |
