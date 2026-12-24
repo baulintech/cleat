@@ -121,9 +121,8 @@ It catches gaps that manual pinning can miss over time:
 - **Remote content behind an unpinned link or package.** When a skill still
   contains an unpinned link or package and what it points to changes upstream,
   `verify` catches the drift even though the skill's files are unchanged.
-- **Skipped checks.** With `strict: true`, a run fails if any locked link or
-  package could not be fetched or looked up, so a green build never hides a
-  partial check.
+- **Skipped checks.** With `strict: true`, a run fails if any locked link the
+  skill acts on, or any locked package, could not be checked.
 
 Even when everything passes, the job summary shows coverage counts for every
 skill so you can see nothing was skipped:
