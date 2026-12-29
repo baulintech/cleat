@@ -28,7 +28,8 @@ dependency-free implementation of that advice.
 - **Hidden references.** Cleat also looks inside HTML and Markdown comments,
   base64 blobs that decode to readable text, and invisible Unicode tag
   characters, and removes zero-width characters before searching so that a
-  split-up URL is still found.
+  split-up URL is still found. Text spelled in tag characters is also looked for
+  on the pages a skill links to.
 - **Hidden code.** Cleat follows data inside a script from the call that
   unpacks it (base64, hex, inflate, gunzip) to the call that runs it (`eval`,
   `vm`, `exec`), through variables and helper functions. A bundled

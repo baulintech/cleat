@@ -668,6 +668,29 @@ function decodeTags(run) {
   return s;
 }
 
+// The flags of England, Scotland and Wales are an emoji followed by tag
+// characters. That is their official spelling, so it is not hidden text.
+const FLAG_TAGS = new Set(['gbeng', 'gbsct', 'gbwls']);
+const isFlagEmoji = (text, m, decoded) =>
+  text.slice(Math.max(0, m.index - 2), m.index) === '\u{1F3F4}' && m[0].endsWith('\u{E007F}') && FLAG_TAGS.has(decoded);
+
+// Text spelled in invisible Unicode tag characters: [{ index, decoded }].
+export function hiddenTagText(text) {
+  const out = [];
+  for (const m of text.matchAll(TAG_RUN)) {
+    const decoded = decodeTags(m[0]);
+    if (decoded.length < 3 || isFlagEmoji(text, m, decoded)) continue;
+    out.push({ index: m.index, decoded });
+  }
+  return out;
+}
+
+export const HIDDEN_TEXT_WHY = 'Invisible Unicode "tag" characters spell out text that a person cannot see but an agent can read.';
+
+// The text with every invisible character taken out, so a word split by one
+// still reads as that word.
+export const stripInvisible = (text) => text.replace(TAG_RUN, '').replace(INVISIBLE_ALL, '');
+
 function commentRanges(text) {
   const ranges = [];
   let pos = 0;
@@ -700,13 +723,11 @@ function extractText(raw, ctx) {
 
   const rawIdx = lineIndex(text);
   const rawLine = (offset) => lineOverride ?? rawIdx.lineOf(offset);
-  for (const m of text.matchAll(TAG_RUN)) {
-    const decoded = decodeTags(m[0]);
-    if (decoded.length < 3) continue;
-    const line = rawLine(m.index);
+  for (const { index, decoded } of hiddenTagText(text)) {
+    const line = rawLine(index);
     out.findings.push({
       id: 'hidden-unicode-text', severity: 'high', file, line, layer,
-      why: 'Invisible Unicode "tag" characters spell out text that a person cannot see but an agent can read.',
+      why: HIDDEN_TEXT_WHY,
       excerpt: excerpt(decoded),
     });
     for (const f of scanContent(decoded)) {
@@ -722,7 +743,7 @@ function extractText(raw, ctx) {
     });
   }
 
-  const clean = text.replace(TAG_RUN, '').replace(INVISIBLE_ALL, '');
+  const clean = stripInvisible(text);
   const idx = lineIndex(clean);
   const chains = !depth && /\.ps1$/i.test(file) ? powershellDownloadChains(clean) : null;
   const lineAt = (offset) => lineOverride ?? idx.lineOf(offset);
