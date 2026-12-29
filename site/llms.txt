@@ -13,6 +13,10 @@
 
 - [What Agent Skills Reach For (Ampaw, 2026)](https://doi.org/10.5281/zenodo.24209170): study of 355 popular agent skills; at least 36% explicitly tell the agent to read, download or run outside content, and 13 of 4,273 outside links are pinned
 
+## Press
+
+- [Press](https://cleat.baulin.co.uk/press/): newsletters that have featured Cleat
+
 ## Install
 
 - `npx skills add https://github.com/baulintech/cleat --skill cleat`
