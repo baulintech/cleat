@@ -67,3 +67,14 @@ test('no table in the docs is split by other text', async () => {
   }
   assert.deepEqual(broken, [], 'these rows have no table header above them');
 });
+
+test('every page in the sitemap exists, and every page on the site is in the sitemap', async () => {
+  const site = new URL('../site/', import.meta.url);
+  const sitemap = await readFile(new URL('sitemap.xml', site), 'utf8');
+  const listed = [...sitemap.matchAll(/<loc>https:\/\/cleat\.baulin\.co\.uk\/(.*?)<\/loc>/g)].map((m) => m[1]).sort();
+  const pages = [''];
+  for (const entry of await readdir(site, { withFileTypes: true })) {
+    if (entry.isDirectory() && (await readdir(new URL(`${entry.name}/`, site))).includes('index.html')) pages.push(`${entry.name}/`);
+  }
+  assert.deepEqual(listed, pages.sort());
+});

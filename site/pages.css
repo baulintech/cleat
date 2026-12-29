@@ -1,0 +1,39 @@
+@font-face { font-family: "Outfit"; src: url("/fonts/outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --o:#F58634; --so:#B8520F; --ink:#373435; --grey:#5F5E61; --bg:#FAF9F7; --line:#E4E1DE; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Outfit", system-ui, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; -webkit-font-smoothing: antialiased; font-size: 18px; }
+a { color: var(--so); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+header { border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand { text-decoration: none; color: var(--ink); font-weight: 600; font-size: 22px; }
+.brand .dot { color: var(--o); }
+nav { display: flex; gap: 22px; font-size: 16px; }
+nav a { color: var(--ink); text-decoration: none; }
+nav a:hover { color: var(--so); }
+main { padding: 72px 0; }
+h1 { font-size: clamp(40px, 6vw, 60px); line-height: 1.05; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 16px; }
+.lead { font-size: 21px; max-width: 680px; color: var(--grey); }
+section { margin-top: 64px; }
+h2 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+.coverage { list-style: none; margin-top: 20px; border-bottom: 1px solid var(--line); }
+.coverage li { display: grid; grid-template-columns: 200px 1fr 170px; gap: 28px; padding: 26px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.outlet { font-weight: 600; }
+.coverage h3 { font-size: 21px; line-height: 1.3; font-weight: 600; }
+.coverage p { color: var(--grey); margin-top: 6px; }
+time, .when { color: var(--grey); font-size: 16px; text-align: right; }
+.cols { display: grid; grid-template-columns: 1.6fr 1fr; gap: 72px; }
+.cols p { margin-top: 12px; color: var(--grey); }
+.cols .next { margin-top: 36px; }
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; font-size: 15px; color: var(--grey); }
+@media (max-width: 720px) {
+  body { font-size: 17px; }
+  main { padding: 48px 0; }
+  nav { gap: 16px; font-size: 15px; }
+  section { margin-top: 48px; }
+  .coverage li { grid-template-columns: 1fr; gap: 6px; padding: 22px 0; }
+  time, .when { text-align: left; }
+  .cols { grid-template-columns: 1fr; gap: 40px; }
+}
+:focus-visible { outline: 3px solid var(--o); outline-offset: 2px; }

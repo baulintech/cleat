@@ -3,14 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cleat: lock what your AI agent skills depend on</title>
-<meta name="description" content="Cleat is a free, open-source tool that records what every outside link in an AI agent skill serves when you review it, and fails your build if that changes. Addresses OWASP AST05.">
-<meta property="og:title" content="Cleat: lock what your AI agent skills depend on">
+<title>Cleat: open-source security scanner for AI agent skills</title>
+<meta name="description" content="Cleat is a free, open-source security scanner for AI agent skills (SKILL.md), created by Baffour Dokyi Ampaw. It locks what a skill’s links serve and fails your build if that changes.">
+<meta property="og:title" content="Cleat: open-source security scanner for AI agent skills">
 <meta property="og:description" content="Free, open-source tool for OWASP AST05. Fingerprint what a skill's links serve, and catch it when that changes.">
 <meta property="og:url" content="https://cleat.baulin.co.uk/">
 <meta property="og:type" content="website">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://cleat.baulin.co.uk/">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebSite",
+ "name": "Cleat",
+ "alternateName": "Cleat agent skill scanner",
+ "url": "https://cleat.baulin.co.uk/"
+}
+</script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -34,6 +43,13 @@
   "name": "Baulin Technologies Limited",
   "url": "https://baulin.co.uk"
  },
+ "creator": {
+  "@type": "Person",
+  "@id": "https://cleat.baulin.co.uk/about/#person",
+  "name": "Baffour Dokyi Ampaw",
+  "url": "https://cleat.baulin.co.uk/about/"
+ },
+ "sameAs": "https://github.com/baulintech/cleat",
  "citation": "https://doi.org/10.5281/zenodo.24209170",
  "keywords": "agent skill security, SKILL.md, Claude Code skills, Codex skills, Cursor skills, OWASP AST05, skill supply chain, pipe to shell"
 }
@@ -81,6 +97,14 @@
    "acceptedAnswer": {
     "@type": "Answer",
     "text": "It never runs the skill or uploads its files. It fetches the links in the skill, read-only, through a fetcher that refuses private and local addresses, and looks up the names of npm and PyPI packages the skill installs on those public registries. Use --no-registry to keep package names private, or --offline to send nothing."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Who created Cleat?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Cleat was created by Baffour Dokyi Ampaw, a cyber security researcher and founder of Baulin Technologies, a UK company. The code is open source and accepts outside contributions."
    }
   },
   {
@@ -196,6 +220,7 @@ footer img { height: 30px; }
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#research">Research</a>
       <a class="hide-sm" href="#faq">FAQ</a>
+      <a class="hide-sm" href="/press/">Press</a>
       <a href="/scan/">Scan in browser</a>
       <a href="https://github.com/baulintech/cleat">GitHub</a>
     </nav>
@@ -221,7 +246,7 @@ footer img { height: 30px; }
 <section id="problem">
   <div class="wrap">
     <div class="kicker">The problem</div>
-    <h2>You approve a skill's files, not what its links serve next week.</h2>
+    <h2>A skill can pass review today and pull in something different tomorrow.</h2>
     <p class="sub">We measured how often popular agent skills reach for outside content, and how often those references are pinned to something that can't change.</p>
     <div class="stats">
       <div class="stat"><div class="n">355</div><p>popular agent skills studied, from 20 widely used repositories</p></div>
@@ -322,6 +347,7 @@ Coverage: 1 of 1 locked link(s) compared; 0 of 0 locked npm/PyPI package(s) comp
       <details><summary>How is Cleat different from other skill scanners?</summary><p>Many scanners read only the skill&#x27;s own files. Cleat also fetches what the skill&#x27;s links serve today, locks it, and tells you later if it moved, even when the skill&#x27;s files are unchanged.</p></details>
       <details><summary>Which agents does Cleat work with?</summary><p>Any agent that loads skills from a SKILL.md file, including Claude Code, Codex and Cursor. It also runs on its own with Node.js 18 or newer, and as a CI step.</p></details>
       <details><summary>Does Cleat run the skill or send my files anywhere?</summary><p>It never runs the skill or uploads its files. It fetches the links in the skill, read-only, through a fetcher that refuses private and local addresses, and looks up the names of npm and PyPI packages the skill installs on those public registries. Use --no-registry to keep package names private, or --offline to send nothing.</p></details>
+      <details><summary>Who created Cleat?</summary><p>Cleat was created by <a href="/about/">Baffour Dokyi Ampaw</a>, a cyber security researcher and founder of Baulin Technologies, a UK company. The code is open source and accepts outside contributions.</p></details>
       <details><summary>Is Cleat free?</summary><p>Yes. Cleat is open source under the MIT licence, with no account, API key or dependencies.</p></details>
     </div>
     <p class="note">New to this? Follow the <a href="https://github.com/baulintech/cleat/blob/main/docs/getting-started.md">getting started guide</a>.</p>
@@ -332,7 +358,7 @@ Coverage: 1 of 1 locked link(s) compared; 0 of 0 locked npm/PyPI package(s) comp
 <footer>
   <div class="wrap">
     <a href="https://baulin.co.uk" aria-label="Baulin Technologies"><img src="/baulin-horizontal.svg" alt="Baulin Technologies"></a>
-    <div>Cleat is MIT licensed. © 2026 Baulin Technologies Limited, registered in England and Wales, no. 17092368. <a href="mailto:hello@baulin.co.uk">hello@baulin.co.uk</a></div>
+    <div><a href="/press/">Press</a> · <a href="/about/">About the creator</a> · Cleat is MIT licensed. © 2026 Baulin Technologies Limited, registered in England and Wales, no. 17092368. <a href="mailto:hello@baulin.co.uk">hello@baulin.co.uk</a></div>
   </div>
 </footer>
 
