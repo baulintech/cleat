@@ -3,7 +3,7 @@
 import { mcpToolList } from './mcp.mjs';
 import { checkOwners as checkGithubOwners } from './owners.mjs';
 import { resolve, basename } from 'node:path';
-import { walkSkill, buildInventory, skillName, assessUrl, USAGE_ORDER } from './extract.mjs';
+import { walkSkill, buildInventory, skillName, assessUrl, USAGE_ORDER, hiddenTagText, stripInvisible, HIDDEN_TEXT_WHY } from './extract.mjs';
 import { safeFetch, normaliseText } from './safefetch.mjs';
 import { scanContent } from './flags.mjs';
 import { maxSeverity, rank, pool, excerpt, VERSION } from './util.mjs';
@@ -32,6 +32,35 @@ function onwardHosts(text, ownHost) {
   return { hosts: [...hosts].sort(), count };
 }
 
+// What a fetched page says, including text a person cannot see. Zero-width
+// characters are common on ordinary web pages, so on their own they are not
+// reported here, but they are removed first so they cannot split a word that
+// a rule looks for.
+function pageFlags(norm) {
+  const flags = scanContent(stripInvisible(norm)).map((f) => ({
+    id: f.id, severity: f.severity, why: f.why, count: f.count,
+    line: f.samples[0]?.line, excerpt: f.samples[0]?.excerpt,
+  }));
+  const hidden = hiddenTagText(norm);
+  if (!hidden.length) return flags;
+  const lineOf = (index) => norm.slice(0, index).split('\n').length;
+  flags.push({
+    id: 'hidden-unicode-text', severity: 'high', why: HIDDEN_TEXT_WHY, count: hidden.length,
+    line: lineOf(hidden[0].index), excerpt: excerpt(hidden[0].decoded),
+  });
+  // Also name what the hidden text asks for, keeping the stronger of two
+  // findings with the same id.
+  for (const h of hidden.slice(0, 50)) {
+    for (const f of scanContent(h.decoded)) {
+      const same = flags.find((x) => x.id === f.id);
+      const found = { id: f.id, severity: f.severity, why: f.why, count: f.count, line: lineOf(h.index), excerpt: f.samples[0]?.excerpt };
+      if (!same) flags.push(found);
+      else if (rank(found.severity) > rank(same.severity)) Object.assign(same, found);
+    }
+  }
+  return flags;
+}
+
 async function fetchReference(ref, fetcher, fetchOpts) {
   const res = await fetcher(ref.url, fetchOpts);
   const out = {
@@ -53,10 +82,7 @@ async function fetchReference(ref, fetcher, fetchOpts) {
   let norm = null;
   if (res.isText && typeof res.text === 'string') {
     norm = normaliseText(res.text, res.contentType || '');
-    out.flags = scanContent(norm).map((f) => ({
-      id: f.id, severity: f.severity, why: f.why, count: f.count,
-      line: f.samples[0]?.line, excerpt: f.samples[0]?.excerpt,
-    }));
+    out.flags = pageFlags(norm);
     const onward = onwardHosts(norm, ref.host);
     out.onwardHosts = onward.hosts;
     out.onwardLinks = onward.count;

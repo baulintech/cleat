@@ -160,8 +160,8 @@ skill ends up on your machine:
 | install-script | A `package.json` in the skill has a `preinstall`, `install`, `postinstall` or `prepare` script, which npm runs automatically on install (medium). |
 | unsafe-yaml-tag | A YAML tag such as `!!python/object` or `!!ruby/object` used as a value. An unsafe parser (PyYAML's `yaml.load`, for example) builds objects or runs code while reading the file, so loading the skill can run code before it is used (high). Prose that names the tag in backticks is not flagged. |
 | encoded-content | A base64 blob that decodes to readable text. |
-| hidden-unicode-text | Invisible characters that spell out text. |
-| invisible-characters | Zero-width or direction-control characters. |
+| hidden-unicode-text | Invisible characters that spell out text, in the skill or on a page it links to (high). The England, Scotland and Wales flag emoji use the same characters and are not flagged. |
+| invisible-characters | Zero-width or direction-control characters in the skill's own files. They are common on ordinary web pages, so they are not reported there. |
 | dynamic-url | A link whose host is built at run time and cannot be listed in advance. |
 | symlink | A symbolic link, which can pull in files from outside the skill. |
 | binary-sideload | A program shipped in the same folder as a library it could load (high). The TrojanPony campaign used a real signed updater beside a malicious DLL. |
