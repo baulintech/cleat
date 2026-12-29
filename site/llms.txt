@@ -13,8 +13,9 @@
 
 - [What Agent Skills Reach For (Ampaw, 2026)](https://doi.org/10.5281/zenodo.24209170): study of 355 popular agent skills; at least 36% explicitly tell the agent to read, download or run outside content, and 13 of 4,273 outside links are pinned
 
-## Press
+## People and press
 
+- [Baffour Dokyi Ampaw](https://cleat.baulin.co.uk/about/): creator of Cleat, founder of Baulin Technologies, OWASP contributor
 - [Press](https://cleat.baulin.co.uk/press/): news coverage, a short description and media contact
 
 ## Install
