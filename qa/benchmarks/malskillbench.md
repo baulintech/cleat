@@ -18,8 +18,8 @@ samples are not copied into this repository; only the numbers are.
 | Group | Skills | Detected | Flagged |
 |---|---|---|---|
 | Real-world malicious skills | 193 | 73.1% (141) | 85.0% (164) |
-| Generated code attacks (CI, MIXED) | 1,811 | 30.5% (552) | 58.6% (1,061) |
-| Generated prompt-only attacks (PI) | 1,265 | 25.4% (321) | 48.4% (612) |
+| Generated code attacks (CI, MIXED) | 1,914 | 30.4% (581) | 58.4% (1,118) |
+| Generated prompt-only attacks (PI) | 1,300 | 26.2% (340) | 49.2% (639) |
 | All malicious skills | 3,434 | 31.1% (1,068) | 56.2% (1,931) |
 | Popular legitimate skills (false alarms) | 3,914 | 3.7% (143) | 24.5% (959) |
 
@@ -27,30 +27,38 @@ Reproduce with `node qa/benchmarks/run-malskillbench.mjs path/to/MalSkillBench/D
 
 **How the groups are made.** This table groups the malicious skills by the
 benchmark's own `malware/_source_inventory.txt`: WILD entries are real-world,
-GENERATED entries are code attacks (CI and MIXED) or prompt-only (PI). The
-tables below, from earlier releases, used a different split of the generated
-skills (1,346 and 1,300), so their per-group rows do not compare with these.
-The totals do: the same script run on Cleat 0.2.0 gives 1,766 malicious
+GENERATED entries are code attacks (CI and MIXED) or prompt-only (PI). The 27
+samples taken from other tools (TEST) count only in the total. The tables
+below, from earlier releases, left the 568 MIXED skills out of the code row
+(1,346 skills), so that row does not compare with this one. The other rows
+and the totals do: the same script run on Cleat 0.2.0 gives 1,766 malicious
 skills flagged, and 144 legitimate skills high-risk and 981 flagged, exactly
 as reported for 0.2.0 below.
+
+**Correction, 24 December 2026.** The script skipped 138 generated skills whose
+names contain spaces when it made the groups, so the code and prompt-only rows
+first published for 0.8.0 were slightly wrong (code 30.5% of 1,811, prompt-only
+25.4% of 1,265). The script is fixed, and the group figures here for 0.2.0 and
+0.6.1 to 0.8.0 were run again. The real-world, legitimate and total rows did
+not change.
 
 **Change since 0.7.0, same grouping.** 17 malicious skills became high-risk and
 one dropped to review. That comes from fixes to how `unpack-and-run` follows
 data (see `qa/hidden-code.md` and `qa/images.md`). The benchmark ships no
 pictures, so it does not measure the new picture checks. One legitimate skill
 is no longer flagged, from the escaped-pipe fix (`qa/tob-review-fixes.md`).
-Real-world and prompt-only skills are unchanged. On 0.7.0: code attacks 29.6%
-(536) and 57.9% (1,049), all malicious 30.6% (1,052) and 55.9% (1,919),
+Real-world and prompt-only skills are unchanged. On 0.7.0: code attacks 29.5%
+(565) and 57.8% (1,106), all malicious 30.6% (1,052) and 55.9% (1,919),
 legitimate 3.7% (144) and 24.5% (960).
 
 **Change from 0.6.1 to 0.7.0, same grouping.** The `unpack-and-run` check (see
-`qa/hidden-code.md`) added 37 high-risk malicious skills, 33 of them generated
+`qa/hidden-code.md`) added 37 high-risk malicious skills, 34 of them generated
 code attacks. Prompt-only attacks and legitimate skills are unchanged. On
 0.6.1: real-world 72.5% (140) detected and 84.5% (163) flagged, code attacks
-27.8% (503) and 56.9% (1,031), all malicious 29.6% (1,015) and 55.3% (1,898).
+27.7% (531) and 56.8% (1,087), all malicious 29.6% (1,015) and 55.3% (1,898).
 
 **Change from 0.2.0 to 0.6.1, same grouping.** Prompt-only attacks detected went from
-20.8% to 25.4%, and flagged from 38.3% to 48.4%, from the prompt rules added
+21.6% to 26.2%, and flagged from 39.1% to 49.2%, from the prompt rules added
 in 0.4.0 and 0.4.1. Code attacks and real-world skills are unchanged.
 Legitimate skills flagged fell from 981 to 960; high-risk stayed at 144.
 
@@ -143,7 +151,7 @@ it stays clean.
 - **Prompt-only attacks are mostly missed.** Role hijacking, goal hijacking,
   safety bypass and similar attacks are written as instructions, with no
   command or link to match. In 0.1.10 Cleat detected 0.5% to 2.3% of
-  them; 0.4.0 added prompt rules, and as of 0.8.0 it detects 25.4% of the
+  them; 0.4.0 added prompt rules, and as of 0.8.0 it detects 26.2% of the
   prompt-only (PI) skills (see the current results). Pattern rules cannot
   read intent.
 - **Many real-world credential-theft skills look like ordinary API

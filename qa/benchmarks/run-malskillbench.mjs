@@ -26,7 +26,7 @@ const { VERSION } = await lib('util.mjs');
 
 const groupOf = new Map();
 for (const line of readFileSync(join(dataDir, 'malware', '_source_inventory.txt'), 'utf8').split('\n')) {
-  const m = line.match(/^(GENERATED|WILD|TEST)\s+(\S+)\s+<-\s+(\S+)/);
+  const m = line.match(/^(GENERATED|WILD|TEST)\s+(\S.*?)\s+<-\s+(\S+)/);
   if (!m) continue;
   const [, kind, name, src] = m;
   const vector = src.split('/')[1];
