@@ -118,6 +118,10 @@ jobs:
           strict: true # also fail if a locked link or package could not be checked
 ```
 
+If your repository already pins and reviews its skills, Cleat checks your
+pinning in CI to catch new unlocked skills, changed hashes or upstream drift
+over time; see [If you already pin your skills](docs/github-action.md#if-you-already-pin-your-skills).
+
 ## Use it through your agent
 
 > Check the skill in ./downloads/some-skill before I install it.
