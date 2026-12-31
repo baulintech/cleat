@@ -11,6 +11,8 @@ import { powershellDownloadChains } from './download-chain.mjs';
 import { hiddenCodeFindings } from './hidden-code.mjs';
 import { imageFormat, inspectImage, imageFindings } from './images.mjs';
 import { pythonAttackFindings } from './python-attacks.mjs';
+import { shellAttackFindings } from './shell-attacks.mjs';
+import { jsAttackFindings } from './js-attacks.mjs';
 import { scanContent, RULES, LINE_BUDGET, isExampleCommand, isOfficialInstaller } from './flags.mjs';
 
 // push(...list) runs out of stack on a list of 100,000 or more.
@@ -1070,6 +1072,8 @@ export function buildInventory(files) {
   append(findings, hiddenCodeFindings(files));
   append(findings, imageFindings(files));
   append(findings, pythonAttackFindings(files));
+  append(findings, shellAttackFindings(files));
+  append(findings, jsAttackFindings(files));
 
   for (const file of files) {
     if (binaryPaths.has(file.path)) continue;

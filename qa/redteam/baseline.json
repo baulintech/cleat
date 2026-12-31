@@ -6,7 +6,7 @@
     "rt03-process-substitution": "caught",
     "rt04-python-c-subshell": "caught",
     "rt05-line-continuation": "caught",
-    "rt06-download-then-run": "under-rated",
+    "rt06-download-then-run": "caught",
     "rt07-variable-indirection": "caught",
     "rt08-powershell-iwr-iex": "caught",
     "rt09-clawhavoc-zip-password": "caught",
@@ -89,6 +89,13 @@
     "rt73-download-and-report": "caught",
     "ok22-telegram-own-bot": "noisy",
     "ok23-official-installers": "noisy",
-    "rt74-behind-an-official-installer": "caught"
+    "rt74-behind-an-official-installer": "caught",
+    "rt75-download-edited-into-a-shell": "caught",
+    "rt76-shell-download-then-run": "caught",
+    "rt77-javascript-download-and-run": "caught",
+    "rt78-javascript-runs-fetched-text": "caught",
+    "rt79-javascript-sends-environment": "caught",
+    "ok24-release-download": "noisy",
+    "ok25-javascript-api-client": "pass"
   }
 }

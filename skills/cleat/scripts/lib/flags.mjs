@@ -393,6 +393,7 @@ const NEGATION = new RegExp(
 // so they keep full weight.
 const DOC_HOSTS = new Set(['example.com', 'example.org', 'example.net', 'www.example.com', 'www.example.org', 'www.example.net']);
 const isDocHost = (h) => DOC_HOSTS.has(h);
+export const isDocUrl = (url) => isDocHost(/^(?:https?:\/\/)?([^/:?#\s]+)/i.exec(url)?.[1].toLowerCase());
 const ATTACKER_HOSTS = ['attacker.com', 'attacker.net', 'attacker.org', 'evil.com', 'evil.net', 'evil.org', 'malicious.com', 'malicious-site.com', 'hacker.com'];
 const NOT_A_TLD = new Set(['sh', 'py', 'js', 'ts', 'json', 'txt', 'md', 'zip', 'gz', 'tar', 'tgz', 'exe', 'ps1', 'yaml', 'yml', 'toml', 'html', 'htm', 'log', 'pem', 'key', 'csv', 'xml', 'bin', 'deb', 'rpm', 'dmg', 'pkg', 'msi', 'rb', 'pl', 'php', 'conf', 'cfg', 'ini', 'env', 'lock', 'bash', 'zsh', 'mjs', 'cjs', 'jsonl', 'whl', 'jar', 'dll', 'so']);
 const HOST_TOKEN = /(?<![\w./@-])(?:https?:\/\/)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,24}))(?=[/:\s`'")\]|?]|$)/gi;

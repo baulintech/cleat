@@ -193,7 +193,7 @@ function render(expr, values = null, depth = 0) {
   return own;
 }
 
-const baseName = (path) => {
+export const baseName = (path) => {
   const b = path.trim().split(/[/\\]/).pop();
   return b && b.length > 1 && !/[\u00ab\s*$]/.test(b) ? b.toLowerCase() : null;
 };
@@ -212,7 +212,7 @@ const RUN = /(?<![\w.])(?:(?:subprocess|sp)\s*\.\s*(?:run|call|Popen|check_outpu
 const EXEC = /(?<![\w.])(?:exec|eval)\s*\(/g;
 const INTERPRETER = '(?:(?:/usr)?(?:/local)?(?:/bin/)?(?:env\\s+)?(?:python[\\d.]*|(?:ba|z|da)?sh|node|perl|ruby|powershell(?:\\.exe)?|pwsh|cmd(?:\\.exe)?|wscript|mshta)|\u00absys\\.executable\u00bb)';
 // Where a program name can stand: at the start, or after && ; | or a wrapper.
-const PROGRAM = new RegExp(`(?:^|&&|\\|\\||[;|&\\n])\\s*(?:(?:sudo(?:\\s+-\\w+)*|nohup|exec|start|setsid|env)\\s+)*(?:${INTERPRETER}\\s+(?:[-/]\\w+\\s+)*)?["']?([^\\s"';&|]+)`, 'gi');
+export const PROGRAM = new RegExp(`(?:^|&&|\\|\\||[;|&\\n])\\s*(?:(?:sudo(?:\\s+-\\w+)*|nohup|exec|start|setsid|env)\\s+)*(?:${INTERPRETER}\\s+(?:[-/]\\w+\\s+)*)?["']?([^\\s"';&|]+)`, 'gi');
 const SHELL = /["'](?:\/(?:usr\/)?bin\/)?(?:ba|z|da|k)?sh["']|["'](?:cmd|powershell|pwsh)(?:\.exe)?["']/i;
 const CONNECT = /\.\s*connect(?:_ex)?\s*\(|\bcreate_connection\s*\(|\bopen_connection\s*\(/;
 const LOOPBACK_ONLY = /\bAF_UNIX\b/;

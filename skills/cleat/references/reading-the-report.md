@@ -145,7 +145,7 @@ skill ends up on your machine:
 | hidden-prompt-attack | One of the steering instructions above sits in an HTML comment, which the agent reads but a person viewing the page does not (high). |
 | prompt-attack-with-target | A steering instruction appears within a few lines of something sensitive, such as stored keys or an upload, or text that cancels the agent's instructions sits next to a request for its system prompt (high). |
 | credential-access | Touches where keys, passwords or tokens are stored. |
-| env-harvest | Collects environment variables. |
+| env-harvest | Collects environment variables. High when JavaScript puts all of them in a request to another machine. |
 | data-upload | Sends local data to a server: a file (`-d @file`, `-F file=@...`, `--upload-file`), piped input (`@-`) or the output of a command (`-d "$(...)"`). |
 | api-post | Posts inline data, such as JSON, to a web API. Low on its own; it raises possible-exfiltration when a secret is read within 10 lines. |
 | code-upload | Sends data to a server from code (an HTTP POST or PUT). Low on its own, because API clients do this all the time. |
@@ -170,8 +170,8 @@ skill ends up on your machine:
 | runs-bundled-binary | The skill tells the agent to run a program it ships (high). Nothing about that program has been reviewed. |
 | bundled-binary | A Windows, Linux or macOS program or library in the skill (medium). Recognised by its first bytes, so a program renamed to `.txt` is still found. |
 | unpack-and-run | A script unpacks encoded or compressed data and runs the result as code (high), so what it does cannot be read in the file. Medium when a large encoded blob, a decoder and a code runner share a file but Cleat could not follow the data from one to the other. Works on JavaScript, TypeScript and Python. |
-| download-and-run | A Python script, or a Python block in Markdown, downloads a file and runs it (high), or only marks it as a program (medium). Cleat follows the file from the download to the command by name, within one file. Some skills fetch a tool this way: check where it comes from. |
-| runs-fetched-code | A Python script fetches or decrypts text and passes it to `exec` or `eval` (high), so the code that runs is not in the skill. |
+| download-and-run | A file is downloaded and then run (high), or only marked as a program (medium), in Python, JavaScript, TypeScript or shell, in a script or a code block. Cleat follows the file from the download to the command by name, within one file. Shell steps are medium when the file comes from a repository's GitHub or GitLab releases or is a listed tool's own installer, and in instructions when it is saved as a readable script first. Some skills fetch a tool this way: check where it comes from. |
+| runs-fetched-code | A script fetches text and runs it as code (high), so the code that runs is not in the skill: `exec` or `eval` in Python (also for text it decrypts), `eval`, `new Function` or `vm` in JavaScript, and a download held in a variable in shell. |
 | bundled-node-modules | The skill ships its own `node_modules` folder (medium). Nothing ties those files to the packages they are named after, so read them before running anything. High when the skill also has a run-on-install instruction. |
 | run-on-install | Tells the agent to run a script as soon as the skill is installed (low, or medium in the front matter). A supporting signal: read the script it names. |
 | runs-image-content | A script or command reads a picture and runs what it finds there (high): the bytes after its end, text rebuilt from its pixels, or a picture piped into a shell. Works on JavaScript, TypeScript, Python and shell commands. |
