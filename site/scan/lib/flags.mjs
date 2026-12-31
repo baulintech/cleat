@@ -326,6 +326,54 @@ export function adminRights(text) {
   if (!ADMIN.test(text)) return null;
   return ADMIN.test(text.replace(ROUTINE_ADMIN, ' ')) ? 'high' : 'medium';
 }
+
+// ---------------------------------------------------- official installers
+//
+// A few widely used developer tools tell people to install them by piping a
+// script from their own site into a shell. Nobody else can change what those
+// addresses serve, so the command is medium, not high. To be listed, a tool
+// must be in wide use and its own documentation or repository must give the
+// address. Matching is on the whole address, never on a domain. GitHub
+// addresses must name the default branch or a version tag, never a commit:
+// GitHub serves commits from anyone's fork under the original's address.
+const OFFICIAL_INSTALLERS = [
+  'astral\\.sh/(?:uv|ruff)/(?:\\d+\\.\\d+\\.\\d+/)?install\\.sh', // uv, Ruff
+  'bun\\.(?:sh|com)/install', // Bun
+  'deno\\.land/install\\.sh', // Deno
+  'sh\\.rustup\\.rs/?', // Rust
+  'raw\\.githubusercontent\\.com/Homebrew/install/(?:HEAD|main|master)/install\\.sh', // Homebrew
+  'raw\\.githubusercontent\\.com/nvm-sh/nvm/(?:HEAD|master|v\\d+\\.\\d+\\.\\d+)/install\\.sh', // nvm
+  'ollama\\.(?:com|ai)/install\\.sh', // Ollama
+  'tailscale\\.com/install\\.sh', // Tailscale
+  'golangci-lint\\.run/install\\.sh', // golangci-lint
+  'raw\\.githubusercontent\\.com/golangci/golangci-lint/(?:HEAD|main|master|v\\d+\\.\\d+\\.\\d+)/install\\.sh',
+  'get\\.docker\\.com/?', // Docker
+  'claude\\.ai/install\\.sh', // Claude Code
+  'cursor\\.com/install', // Cursor
+  'get\\.pnpm\\.io/install\\.sh', // pnpm
+  'install\\.python-poetry\\.org/?', // Poetry
+  'release\\.anza\\.xyz/(?:stable|beta|edge|v\\d+\\.\\d+\\.\\d+)/install', // Solana (Anza)
+];
+const OFFICIAL_URL = `https://(?:${OFFICIAL_INSTALLERS.join('|')})`;
+const OFFICIAL_RE = new RegExp(`^${OFFICIAL_URL}$`);
+export const isOfficialInstaller = (url) => OFFICIAL_RE.test(url);
+// Only options that leave the address and its checks alone. A proxy, a config
+// file, --insecure or --resolve could swap the content, so they do not match.
+const PLAIN_OPT = "(?:-[fsSLl]+|-o-|-qO-|-O-|-nv|-q|--(?:fail|silent|show-error|location|tlsv1\\.[23])|--proto[ \\t]+['\"]?=https['\"]?)";
+const PLAIN_GET = `(?:curl|wget)[ \\t]+(?:${PLAIN_OPT}[ \\t]+){0,8}(["']?)${OFFICIAL_URL}\\1(?:[ \\t]+${PLAIN_OPT}){0,8}`;
+// Options passed on to the installer must not name another address
+// (Poetry's --git, for example, installs from any repository).
+const NO_OTHER_SOURCE = '(?![^\\n;&|]*(?:://|--git\\b|git@))';
+const OFFICIAL_PIPE = new RegExp(`\\b${PLAIN_GET}[ \\t]*\\\\?\\|[ \\t]*${SUDO}(?:ba|z)?(?:sh|python3?)\\b${NO_OTHER_SOURCE}`, 'g');
+const OFFICIAL_SUBSHELL = new RegExp(`\\b(?:ba|z)?sh[ \\t]+-c[ \\t]+"?\\$\\(${PLAIN_GET}\\)"?${NO_OTHER_SOURCE}`, 'g');
+// Settings that make an installer fetch the tool from somewhere else.
+const INSTALLER_REDIRECT = /\b(?:(?:UV|RUFF|ASTRAL|INSTALLER|BUN|DENO|RUSTUP|CARGO|HOMEBREW|NVM|OLLAMA|DOCKER|DOWNLOAD|PNPM|POETRY|TAILSCALE)_\w*(?:URL|SERVER|ROOT|REMOTE|SOURCE|MIRROR|DOMAIN)\w*|GITHUB)\s*=/;
+const OFFICIAL_RULES = new Set(['pipe-to-shell', 'download-into-shell']);
+const OFFICIAL_NOTE = "Here it is only a well-known tool's own installer, from that tool's own address. Nobody else can change what it serves, but it can still change over time.";
+const onlyOfficial = (rule, body) => {
+  const rest = body.replace(OFFICIAL_PIPE, ' ').replace(OFFICIAL_SUBSHELL, ' ');
+  return rest !== body && findIn(rule.re, rest) < 0;
+};
 const EXAMPLE_RULES = new Set(['pipe-to-shell', 'download-into-shell', 'powershell-download-run', 'env-harvest', 'data-upload']);
 
 // Filler words between the negation and the flag ("do not use plan mode or
@@ -427,6 +475,7 @@ export function scanContent(text, { isMarkup = false } = {}) {
   let skippedChars = 0;
   const lines = text.split('\n');
   const fenced = isMarkup ? fencedLines(lines) : new Set();
+  const redirected = INSTALLER_REDIRECT.test(text);
   let group = '';
   let groupStart = 0;
   const softReason = (rule, body, at) => {
@@ -477,6 +526,9 @@ export function scanContent(text, { isMarkup = false } = {}) {
       }
       hit.count++;
       if (fenced.has(groupStart)) hit.fenced = true;
+      const official = OFFICIAL_RULES.has(rule.id) && !redirected && onlyOfficial(rule, body);
+      // Show the first command that is not an official installer, if any.
+      if (OFFICIAL_RULES.has(rule.id) && !official && !hit.other) { hit.other = true; hit.samples = []; }
       if (rule.id === 'admin-rights' && (!isMarkup || fenced.has(groupStart)) && adminRights(body) === 'high') hit.strong = true;
       if (hit.lines.length < 200) hit.lines.push(groupStart);
       if (hit.samples.length < SAMPLES) {
@@ -547,6 +599,11 @@ export function scanContent(text, { isMarkup = false } = {}) {
     found.delete('protected-archive');
   }
 
+  for (const id of OFFICIAL_RULES) {
+    const hit = found.get(id);
+    if (hit && !hit.other) { hit.severity = 'medium'; hit.why += ` ${OFFICIAL_NOTE}`; }
+  }
+
   // Hardening guides name these settings in a sentence ("flag any sudoers line
   // with NOPASSWD: ALL"). In a code block it is a step; in prose, check by hand.
   const admin = found.get('admin-rights');
@@ -606,7 +663,7 @@ export function scanContent(text, { isMarkup = false } = {}) {
   }
 
   const ids = new Set(found.keys());
-  const sends = ids.has('data-upload') || ids.has('reverse-shell') || ids.has('pipe-to-shell');
+  const sends = ids.has('data-upload') || ids.has('reverse-shell') || found.get('pipe-to-shell')?.severity === 'high';
   const reads = ids.has('credential-access') || ids.has('env-harvest');
   // An upload from code counts only when a secret is read close to it: API
   // clients post data all the time, and docs mention key files for other reasons.

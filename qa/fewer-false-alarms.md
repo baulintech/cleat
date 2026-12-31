@@ -16,6 +16,16 @@ are now high.
 | `tunnel-or-collector` | Only a stand-in name is given (`your-app.ngrok.io`), or the bare service address | A real address is given, or the skill sends data there |
 | `paste-site`, gists | The link names one exact version, which cannot be swapped | Any other gist or paste. Running one is still critical |
 | `raw-ip` | The address is the stand-in 1.2.3.4 | Any other public address |
+| `pipe-to-shell`, `download-into-shell` | The command is only a well-known tool's own installer, from its own address (list below) | Anything else is downloaded, or the installer is told to fetch from somewhere else |
+
+**Official installers.** uv, Ruff, Bun, Deno, Rust, Homebrew, nvm, Ollama,
+Tailscale, golangci-lint, Docker, Claude Code, Cursor, pnpm, Poetry and Solana
+(Anza). To be listed, a tool must be in wide use and its own documentation or
+repository must give the address (checked 31 December 2026). The whole address
+must match, over HTTPS. GitHub addresses must name the default branch or a
+version tag, because GitHub serves commits from anyone's fork under the
+original's address. In an online scan the script itself is still read, and
+anything high-risk in it still counts.
 
 Two patterns are no longer reported because they download nothing:
 `curl ... | bash` with a literal ellipsis, and `eval $(curl)` with no address.
@@ -33,26 +43,28 @@ Two patterns are no longer reported because they download nothing:
 The plan was written before any rule changed. Rules were chosen on one half of
 [MalSkillBench](benchmarks/malskillbench.md), and the other half was scored once
 they were final. That half has been used for earlier releases, so it is not a
-fresh test. The figures are left out of this log for now. Catches of real-world
-malicious skills did not change.
+fresh test. It was scored a second time after the installer list was added. The
+figures are left out of this log for now. One real-world
+malicious skill moved to review: all Cleat had seen in it was Bun's installer.
 
 | Check | Before | After |
 |---|---|---|
-| `node --test` | 170 of 170 | 179 of 179 (9 new) |
-| Red-team, malicious cases (3 new: rt71 to rt73) | 54 of 62 caught | 57 of 65 caught |
-| Red-team, controls (1 new: ok22) | 16 clean, 5 review, 0 false alarms | 16 clean, 6 review, 0 false alarms |
-| 1,745 skills from 21 public repositories | 32 high-risk, 224 review | Same verdict for every skill |
-| Browser page against the command line | not re-run | Identical |
+| `node --test` | 170 of 170 | 182 of 182 (12 new) |
+| Red-team, malicious cases (4 new: rt71 to rt74) | 54 of 62 caught | 58 of 66 caught |
+| Red-team, controls (2 new: ok22, ok23) | 16 clean, 5 review, 0 false alarms | 16 clean, 7 review, 0 false alarms |
+| 1,745 skills from 21 public repositories | 32 high-risk, 224 review | 30 high-risk, 226 review. Two skills that install uv or Rust moved to review |
+| Browser page against the command line | not re-run | 92 of 92 identical |
 
-Hostile input: 11 repeated patterns at 1.9 MB each finish in under 1.2 seconds.
+Hostile input: the new rules add no meaningful time on repeated patterns.
 
 ## Known limits
 
 - An attacker could register a stand-in name such as `your-app.ngrok.io`. It
   would show as medium, not disappear.
 - A Telegram token that is split up or encoded is not recognised.
-- Official installers piped into a shell (rustup, uv, Homebrew) are still high,
-  because whoever controls that address controls the machine.
+- If a listed tool's own site were taken over, an offline scan would still say
+  medium. An online scan reads the script.
+- Settings that redirect an installer are recognised only in the same file.
 - `download-and-report` can match an honest skill that installs a tool and
   uploads a file in the same document.
 

@@ -87,6 +87,8 @@
     "rt71-key-and-post-far-apart": "caught",
     "rt72-cancel-then-leak": "caught",
     "rt73-download-and-report": "caught",
-    "ok22-telegram-own-bot": "noisy"
+    "ok22-telegram-own-bot": "noisy",
+    "ok23-official-installers": "noisy",
+    "rt74-behind-an-official-installer": "caught"
   }
 }

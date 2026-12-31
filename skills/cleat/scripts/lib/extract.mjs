@@ -11,7 +11,7 @@ import { powershellDownloadChains } from './download-chain.mjs';
 import { hiddenCodeFindings } from './hidden-code.mjs';
 import { imageFormat, inspectImage, imageFindings } from './images.mjs';
 import { pythonAttackFindings } from './python-attacks.mjs';
-import { scanContent, RULES, LINE_BUDGET, isExampleCommand } from './flags.mjs';
+import { scanContent, RULES, LINE_BUDGET, isExampleCommand, isOfficialInstaller } from './flags.mjs';
 
 const SKIP_DIRS = new Set(['.git', '.cleat']);
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -958,6 +958,8 @@ export function assessUrl(ref) {
   const base = ref.usage === 'download' && ref.readOnly && !ref.hidden.length ? 'low' : BASE_BY_USAGE[ref.usage];
   let severity = maxSeverity(base, flagMax);
   if (ref.usage === 'execute' && rank(flagMax) >= rank('medium')) severity = 'critical';
+  // A well-known tool's own installer: worth a look, not an alarm.
+  if (isOfficialInstaller(ref.url) && rank(flagMax) <= rank('medium')) severity = maxSeverity(ref.usage === 'execute' ? 'medium' : base, flagMax);
   if (ref.hidden.length) severity = maxSeverity(bump(severity), 'medium');
   return severity;
 }
@@ -1097,7 +1099,7 @@ export function buildInventory(files) {
   // a program: each is ordinary alone, together it is how an implant is set up.
   const programs = new Map(); // file -> the first program it downloads
   for (const r of urls.values()) {
-    if (!r.flags.some((f) => f.id === 'executable-or-archive')) continue;
+    if (isOfficialInstaller(r.url) || !r.flags.some((f) => f.id === 'executable-or-archive')) continue;
     for (const o of r.occurrences) if (['download', 'execute'].includes(o.usage) && !programs.has(o.file)) programs.set(o.file, o);
   }
   for (const up of findings.filter((f) => f.id === 'data-upload' && f.severity === 'medium' && !f.layer)) {

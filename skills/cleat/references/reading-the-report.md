@@ -129,7 +129,7 @@ skill ends up on your machine:
 
 | Flag | Plain meaning |
 |---|---|
-| pipe-to-shell | Downloads something and runs it immediately. |
+| pipe-to-shell | Downloads something and runs it immediately. Medium when it is only a well-known tool's own installer from its own address, such as uv, Rust or Homebrew. |
 | download-into-shell | Runs the output of a download as shell code. |
 | powershell-download-run | The PowerShell version of the same thing. |
 | decode-and-run | Decodes hidden content and executes it. |
