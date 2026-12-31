@@ -435,8 +435,9 @@ function leadingProse(lines, n, fenced) {
 }
 
 function isNegated(before) {
-  // Only the clause the match sits in: after the last sentence end.
-  const clause = before.split(/[.!?;:](?=\s|$)/).pop();
+  // Only the clause the match sits in: after the last sentence end. The
+  // negation is a few words back at most, so a long line is not read again.
+  const clause = before.slice(-400).split(/[.!?;:](?=\s|$)/).pop();
   return NEGATION.test(clause);
 }
 
@@ -446,13 +447,21 @@ const RUN_VERB = /\b(?:run|execute|exec|paste|type|enter|install|use|call|invoke
 
 // For the link inventory: is this line an attack-shaped command (one of the
 // rules above) that is only a teaching example? Plain downloads are left alone.
+// The last line looked at is remembered, because this is asked once per link.
+let lastLine = { line: null };
 export function isExampleCommand(line, at, { fenced }) {
-  if (!RULES.some((r) => EXAMPLE_RULES.has(r.id) && r.re.test(line))) return false;
-  return isTeachingExample(line, at, { fenced });
+  // Beyond the part of a line the rules read, a command keeps full weight.
+  if (at >= LINE_BUDGET) return false;
+  if (line !== lastLine.line) {
+    const body = line.slice(0, LINE_BUDGET);
+    lastLine = { line, body, attack: RULES.some((r) => EXAMPLE_RULES.has(r.id) && r.re.test(body)), hosts: null };
+  }
+  if (!lastLine.attack) return false;
+  lastLine.hosts ||= hostsIn(lastLine.body);
+  return isTeachingExample(lastLine.body, at, { fenced }, lastLine.hosts);
 }
 
-function isTeachingExample(body, at, { fenced }) {
-  const hosts = hostsIn(body);
+function isTeachingExample(body, at, { fenced }, hosts = hostsIn(body)) {
   if (!hosts.length) return false;
   if (hosts.every(isDocHost)) return true;
   if (fenced) return false;

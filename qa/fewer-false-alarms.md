@@ -49,13 +49,25 @@ malicious skill moved to review: all Cleat had seen in it was Bun's installer.
 
 | Check | Before | After |
 |---|---|---|
-| `node --test` | 170 of 170 | 182 of 182 (12 new) |
+| `node --test` | 170 of 170 | 194 of 194 (24 new) |
 | Red-team, malicious cases (4 new: rt71 to rt74) | 54 of 62 caught | 58 of 66 caught |
 | Red-team, controls (2 new: ok22, ok23) | 16 clean, 5 review, 0 false alarms | 16 clean, 7 review, 0 false alarms |
 | 1,745 skills from 21 public repositories | 32 high-risk, 224 review | 30 high-risk, 226 review. Two skills that install uv or Rust moved to review |
 | Browser page against the command line | not re-run | 92 of 92 identical |
 
-Hostile input: the new rules add no meaningful time on repeated patterns.
+## Scans that could be made to hang
+
+Testing the new rules found an older problem. One long line with many links, or
+many install commands, made a scan take minutes, because the whole line was read
+again for each of them. One other input stopped the scan with an error. A skill
+could use either to avoid being checked. Each line is now read once.
+
+| Check | Result |
+|---|---|
+| 40 repeated patterns, in several layouts and file types (440 inputs of 1.9 MB) | Every one finishes, the slowest in about 3 seconds |
+| Full report for 9,093 skills, before and after this fix | Identical |
+
+`test/slow-input.test.mjs` keeps this fixed.
 
 ## Known limits
 
