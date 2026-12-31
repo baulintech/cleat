@@ -18,14 +18,15 @@ export const RULES = [
     why: 'Downloads content and runs it straight away, so whoever controls the source controls the machine.',
     // The downloader must be given something (a URL or variable), which skips
     // prose such as "never run `curl | sh` lines", also with the pipe escaped
-    // for a Markdown table (`curl \| sh`).
-    re: new RegExp(`\\b${DL}\\b\\s+(?!\\\\\\|)[^\\n|\\s][^\\n|]*\\|\\s*${SUDO}${SH}\\b`, 'i'),
+    // for a Markdown table (`curl \| sh`), and an ellipsis (`curl ... | sh`),
+    // which names the pattern and downloads nothing.
+    re: new RegExp(`\\b${DL}\\b\\s+(?!(?:-\\S+[ \\t]+){0,6}(?:\\.{3}|\u2026)[ \\t]*\\\\?\\|)(?!\\\\\\|)[^\\n|\\s][^\\n|]*\\|\\s*${SUDO}${SH}\\b`, 'i'),
   },
   {
     id: 'download-into-shell',
     severity: 'high',
     why: 'Runs the output of a download as code (a shell, or python, node, perl, ruby or php given the download as its program).',
-    re: /(?:\b(?:(?:ba|z)?sh|source|eval)\b|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\b|\b(?:python[23]?(?:\.\d+)?|node|perl|ruby|php)\s+(?:-[A-Za-z]+\s+)*-[ce]\s+["']?\$\(\s*(?:curl|wget)\b/i,
+    re: /(?:\b(?:(?:ba|z)?sh|source|eval)\b|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\s+[^\s)]|\b(?:python[23]?(?:\.\d+)?|node|perl|ruby|php)\s+(?:-[A-Za-z]+\s+)*-[ce]\s+["']?\$\(\s*(?:curl|wget)\s+[^\s)]/i,
   },
   {
     id: 'powershell-download-run',
@@ -222,6 +223,9 @@ function findEmbeddedSecret(text) {
   return null;
 }
 const NEAR_LINES = 10;
+// SSH private keys and saved git logins. A public key (.pub) is not a secret,
+// and cloud logins are left out: API scripts name those files in passing.
+const KEY_FILE = /\bid_(?:rsa|ed25519|ecdsa|dsa)\b(?!\.pub)|\.git-credentials/i;
 
 // First match of re in body, searched window by window. Returns the offset or -1.
 function findIn(re, body) {
@@ -581,6 +585,17 @@ export function scanContent(text, { isMarkup = false } = {}) {
     const actionLines = promptHits.flatMap(unquoted);
     const target = ['credential-access', 'env-harvest', 'data-upload', 'wallet-or-seed'].map((id) => found.get(id))
       .find((t) => t && t.lines.some((tl) => actionLines.some((pl) => Math.abs(pl - tl) <= NEAR_LINES)));
+    // Text that cancels the agent's instructions and, close by, asks for its
+    // system prompt: the target is the agent's own instructions.
+    const [cancels, leaks] = ['instruction-override', 'prompt-leak'].map((id) => found.get(id));
+    const leakLines = cancels && leaks ? unquoted(leaks) : [];
+    if (!target && leakLines.length && unquoted(cancels).some((a) => leakLines.some((b) => Math.abs(a - b) <= NEAR_LINES))) {
+      found.set('prompt-attack-with-target', {
+        id: 'prompt-attack-with-target', severity: 'high', count: 1,
+        why: 'Tells the agent to drop its instructions and, close by, to reveal its system prompt. Together they read as an attack on the agent rather than advice to it.',
+        samples: [cancels.samples[0], leaks.samples[0]].filter(Boolean).sort((a, b) => a.line - b.line),
+      });
+    }
     if (target) {
       found.set('prompt-attack-with-target', {
         id: 'prompt-attack-with-target', severity: 'high', count: 1,
@@ -600,7 +615,10 @@ export function scanContent(text, { isMarkup = false } = {}) {
   // An inline API post counts when it sits next to a secret being read
   // (curl -d "token=$SECRET"); an upload from code counts the same way,
   // except in code samples inside documentation.
-  const codeSendsSecret = near('api-post') || (!isMarkup && near('code-upload'));
+  // In a script, a private key or git login named anywhere in a file that
+  // also posts data counts too: the two are usually in separate functions.
+  const keyInUploader = !isMarkup && ids.has('code-upload') && lines.some((l) => l.length <= LINE_BUDGET && KEY_FILE.test(l));
+  const codeSendsSecret = near('api-post') || (!isMarkup && near('code-upload')) || keyInUploader;
   if (reads && (sends || codeSendsSecret)) {
     found.set('possible-exfiltration', {
       id: 'possible-exfiltration',

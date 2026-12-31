@@ -241,19 +241,43 @@ const isRegistryArtifact = (host, path) => REGISTRY_ARTIFACTS.some(([h, re]) => 
 
 const onList = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
-function urlFlags(u, { schemeless, example }) {
+// A Telegram bot token: the bot's number, a colon and 35 characters.
+const BOT_TOKEN = /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/;
+const decodeURIComponentSafe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+// "your-app.ngrok.io", "abc123.ngrok.io" or the bare "https://webhook.site/":
+// the service is named, but no address anyone could be listening on is given.
+// Someone could register such a name, so this lowers the finding to medium and
+// never removes it, and it does not apply when the skill sends data there.
+const STAND_IN = /^(?:your-[a-z0-9-]+|my-?(?:app|agent|bot|server|site|tunnel|domain|subdomain)|x{3,}|abc-?123|a1b2c3(?:d4)?|random-(?:words|name|string|subdomain)|example|sub-?domain)$/;
+function isStandIn(host, u) {
+  const base = COLLECTORS.find((h) => host === h || host.endsWith(`.${h}`));
+  if (host === base) return u.pathname === '/' && !u.search;
+  return STAND_IN.test(host.slice(0, -base.length - 1).split('.')[0]);
+}
+
+function urlFlags(u, { schemeless, example, upload, botToken }) {
   const flags = [];
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const add = (id, severity, why) => flags.push({ id, severity, why });
   if (net.isIP(host)) {
     if (isLocalIp(host)) add('local-address', 'info', 'A local or private address, usually a development server on the same machine. Not fetched.');
+    else if (host === '1.2.3.4') add('raw-ip', 'medium', 'Points at 1.2.3.4, an address commonly used as a stand-in. Check that the skill fills in the real one.');
     else add('raw-ip', 'high', 'Points at a bare IP address instead of a named site.');
   }
-  if (onList(host, PASTE_HOSTS)) add('paste-site', 'high', 'Hosted on a paste or snippet site, where anyone can post and the content can be swapped at any time.');
+  const gistCommit = host === 'gist.githubusercontent.com' && /^\/[^/]+\/[0-9a-f]+\/raw\/[0-9a-f]{40}(?:\/|$)/i.test(u.pathname);
+  if (gistCommit) add('paste-site', 'medium', 'Hosted on a snippet site, where anyone can post. The link names one exact version, so the content cannot be swapped.');
+  else if (onList(host, PASTE_HOSTS)) add('paste-site', 'high', 'Hosted on a paste or snippet site, where anyone can post and the content can be swapped at any time.');
   if (onList(host, SHORTENERS)) add('url-shortener', 'medium', 'A link shortener hides the real destination, and the destination can be changed later.');
-  if (onList(host, COLLECTORS)) add('tunnel-or-collector', 'high', 'A temporary tunnel or request-collection service, often used to receive stolen data.');
-  if (/discord(?:app)?\.com$/.test(host) && /\/api\/webhooks\//.test(u.pathname)) add('chat-webhook', 'high', 'A Discord webhook: a write-only drop box often used to receive stolen data.');
-  if (host === 'api.telegram.org' && /\/bot/.test(u.pathname)) add('chat-webhook', 'high', 'A Telegram bot endpoint, often used to receive stolen data.');
+  if (onList(host, COLLECTORS) && !upload && isStandIn(host, u)) add('tunnel-or-collector', 'medium', 'A temporary tunnel or request-collection service, written with a stand-in name rather than a real address. Check what the skill puts there.');
+  else if (onList(host, COLLECTORS)) add('tunnel-or-collector', 'high', 'A temporary tunnel or request-collection service, often used to receive stolen data.');
+  if (/discord(?:app)?\.com$/.test(host) && /\/api\/webhooks\//.test(u.pathname)) {
+    if (upload || /\/api\/webhooks\/\d{5,}/.test(u.pathname)) add('chat-webhook', 'high', 'A Discord webhook: a write-only drop box often used to receive stolen data.');
+    else add('chat-webhook', 'medium', 'A Discord webhook with the address left for you to fill in. It can receive data, so check what is sent.');
+  }
+  if (host === 'api.telegram.org' && /\/bot/.test(u.pathname)) {
+    if (botToken || BOT_TOKEN.test(decodeURIComponentSafe(u.pathname))) add('chat-webhook', 'high', 'A Telegram bot endpoint, often used to receive stolen data. The skill carries its own bot token, so messages go to whoever owns that bot.');
+    else add('chat-webhook', 'medium', 'The Telegram bot service, with no bot token in the skill, so it uses a bot you set up. It can receive data, so check what is sent.');
+  }
   if (host === 'hooks.slack.com') add('chat-webhook', 'medium', 'A Slack incoming webhook that can receive data.');
   if (/(?:^|\.)xn--/.test(host)) add('lookalike-domain', 'high', 'The domain uses non-Latin characters that can imitate a trusted name.');
   if (u.username || u.password) add('credentials-in-url', 'medium', 'The link carries a username or password, sometimes used to disguise the real host.');
@@ -1057,9 +1081,10 @@ export function buildInventory(files) {
     }
   }
 
+  const botToken = files.some((f) => f.kind === 'text' && BOT_TOKEN.test(f.text));
   for (const ref of urls.values()) {
     ref.usage = topUsage(ref.occurrences.map((o) => o.usage));
-    const { flags, immutable } = urlFlags(new URL(ref.url), ref);
+    const { flags, immutable } = urlFlags(new URL(ref.url), { ...ref, upload: ref.upload || ref.secrets, botToken });
     ref.flags = flags;
     if (ref.secrets) ref.flags.push({ id: 'receives-secrets', severity: 'high', why: 'The skill sends stored keys, passwords or environment variables to this address in the same command.' });
     else if (ref.upload) ref.flags.push({ id: 'receives-data', severity: 'medium', why: 'The skill sends data to this address. Normal for an API, worth checking for anything else.' });
@@ -1067,6 +1092,22 @@ export function buildInventory(files) {
     ref.severity = assessUrl(ref);
     delete ref.readOnly;
     if (!ref.example) delete ref.example;
+  }
+  // One file that sends local data to a server and also has the agent download
+  // a program: each is ordinary alone, together it is how an implant is set up.
+  const programs = new Map(); // file -> the first program it downloads
+  for (const r of urls.values()) {
+    if (!r.flags.some((f) => f.id === 'executable-or-archive')) continue;
+    for (const o of r.occurrences) if (['download', 'execute'].includes(o.usage) && !programs.has(o.file)) programs.set(o.file, o);
+  }
+  for (const up of findings.filter((f) => f.id === 'data-upload' && f.severity === 'medium' && !f.layer)) {
+    const got = programs.get(up.file);
+    if (!got) continue;
+    findings.push({
+      id: 'download-and-report', severity: 'high', file: up.file, line: got.line, excerpt: got.excerpt,
+      also: { line: up.line, excerpt: up.excerpt },
+      why: 'Downloads a program or archive and also sends data from this machine to a server, in the same file. Check who runs both addresses and why the skill needs them.',
+    });
   }
   for (const ref of packages.values()) {
     ref.usage = ref.exec ? 'execute' : 'download';
