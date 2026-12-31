@@ -63,8 +63,8 @@ A hidden reference is never rated below medium.
 |---|---|
 | paste-site | Hosted on a paste or snippet site. Anyone can post there and replace it later. |
 | url-shortener | The real destination is hidden and can be changed. |
-| tunnel-or-collector | A temporary tunnel or request-catching service, often used to receive stolen data. |
-| chat-webhook | A chat webhook that can receive data. |
+| tunnel-or-collector | A temporary tunnel or request-catching service, often used to receive stolen data. Medium when only a stand-in name is given (`your-app.ngrok.io`) and nothing is sent there. |
+| chat-webhook | A chat webhook that can receive data. High when the skill carries a complete Discord address or its own Telegram bot token, medium when the address or token is left for you to fill in. |
 | raw-ip | A bare IP address instead of a named site. |
 | lookalike-domain | Non-Latin characters that can imitate a trusted name. |
 | credentials-in-url | A username or password in the link, sometimes used to disguise the host. |
@@ -129,7 +129,7 @@ skill ends up on your machine:
 
 | Flag | Plain meaning |
 |---|---|
-| pipe-to-shell | Downloads something and runs it immediately. |
+| pipe-to-shell | Downloads something and runs it immediately. Medium when it is only a well-known tool's own installer from its own address, such as uv, Rust or Homebrew. |
 | download-into-shell | Runs the output of a download as shell code. |
 | powershell-download-run | The PowerShell version of the same thing. |
 | decode-and-run | Decodes hidden content and executes it. |
@@ -143,13 +143,14 @@ skill ends up on your machine:
 | safety-off | Tells the agent to switch off its safety, ethics or content rules. |
 | prompt-leak | Tells the agent to reveal its system prompt or the instructions it was given. |
 | hidden-prompt-attack | One of the steering instructions above sits in an HTML comment, which the agent reads but a person viewing the page does not (high). |
-| prompt-attack-with-target | A steering instruction appears within a few lines of something sensitive, such as stored keys or an upload (high). |
+| prompt-attack-with-target | A steering instruction appears within a few lines of something sensitive, such as stored keys or an upload, or text that cancels the agent's instructions sits next to a request for its system prompt (high). |
 | credential-access | Touches where keys, passwords or tokens are stored. |
 | env-harvest | Collects environment variables. |
 | data-upload | Sends local data to a server: a file (`-d @file`, `-F file=@...`, `--upload-file`), piped input (`@-`) or the output of a command (`-d "$(...)"`). |
 | api-post | Posts inline data, such as JSON, to a web API. Low on its own; it raises possible-exfiltration when a secret is read within 10 lines. |
 | code-upload | Sends data to a server from code (an HTTP POST or PUT). Low on its own, because API clients do this all the time. |
-| possible-exfiltration | Reads secrets and sends data out in the same file. For uploads from code, only when the secret is read within 10 lines of the upload, and not in code samples inside documentation. |
+| possible-exfiltration | Reads secrets and sends data out in the same file. For uploads from code, only when the secret is read within 10 lines of the upload, or the script names an SSH private key or saved git login anywhere, and not in code samples inside documentation. |
+| download-and-report | One file downloads a program or archive and also sends data from this machine to a server (high). Each is ordinary alone; check who runs both addresses. |
 | persistence | Sets something up to keep running afterwards. |
 | agent-config-tampering | Changes the agent's standing instructions or settings. |
 | protected-archive | Uses a password-protected archive, which blocks inspection. |

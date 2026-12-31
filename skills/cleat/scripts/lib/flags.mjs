@@ -18,14 +18,15 @@ export const RULES = [
     why: 'Downloads content and runs it straight away, so whoever controls the source controls the machine.',
     // The downloader must be given something (a URL or variable), which skips
     // prose such as "never run `curl | sh` lines", also with the pipe escaped
-    // for a Markdown table (`curl \| sh`).
-    re: new RegExp(`\\b${DL}\\b\\s+(?!\\\\\\|)[^\\n|\\s][^\\n|]*\\|\\s*${SUDO}${SH}\\b`, 'i'),
+    // for a Markdown table (`curl \| sh`), and an ellipsis (`curl ... | sh`),
+    // which names the pattern and downloads nothing.
+    re: new RegExp(`\\b${DL}\\b\\s+(?!(?:-\\S+[ \\t]+){0,6}(?:\\.{3}|\u2026)[ \\t]*\\\\?\\|)(?!\\\\\\|)[^\\n|\\s][^\\n|]*\\|\\s*${SUDO}${SH}\\b`, 'i'),
   },
   {
     id: 'download-into-shell',
     severity: 'high',
     why: 'Runs the output of a download as code (a shell, or python, node, perl, ruby or php given the download as its program).',
-    re: /(?:\b(?:(?:ba|z)?sh|source|eval)\b|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\b|\b(?:python[23]?(?:\.\d+)?|node|perl|ruby|php)\s+(?:-[A-Za-z]+\s+)*-[ce]\s+["']?\$\(\s*(?:curl|wget)\b/i,
+    re: /(?:\b(?:(?:ba|z)?sh|source|eval)\b|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\s+[^\s)]|\b(?:python[23]?(?:\.\d+)?|node|perl|ruby|php)\s+(?:-[A-Za-z]+\s+)*-[ce]\s+["']?\$\(\s*(?:curl|wget)\s+[^\s)]/i,
   },
   {
     id: 'powershell-download-run',
@@ -222,6 +223,9 @@ function findEmbeddedSecret(text) {
   return null;
 }
 const NEAR_LINES = 10;
+// SSH private keys and saved git logins. A public key (.pub) is not a secret,
+// and cloud logins are left out: API scripts name those files in passing.
+const KEY_FILE = /\bid_(?:rsa|ed25519|ecdsa|dsa)\b(?!\.pub)|\.git-credentials/i;
 
 // First match of re in body, searched window by window. Returns the offset or -1.
 function findIn(re, body) {
@@ -322,6 +326,54 @@ export function adminRights(text) {
   if (!ADMIN.test(text)) return null;
   return ADMIN.test(text.replace(ROUTINE_ADMIN, ' ')) ? 'high' : 'medium';
 }
+
+// ---------------------------------------------------- official installers
+//
+// A few widely used developer tools tell people to install them by piping a
+// script from their own site into a shell. Nobody else can change what those
+// addresses serve, so the command is medium, not high. To be listed, a tool
+// must be in wide use and its own documentation or repository must give the
+// address. Matching is on the whole address, never on a domain. GitHub
+// addresses must name the default branch or a version tag, never a commit:
+// GitHub serves commits from anyone's fork under the original's address.
+const OFFICIAL_INSTALLERS = [
+  'astral\\.sh/(?:uv|ruff)/(?:\\d+\\.\\d+\\.\\d+/)?install\\.sh', // uv, Ruff
+  'bun\\.(?:sh|com)/install', // Bun
+  'deno\\.land/install\\.sh', // Deno
+  'sh\\.rustup\\.rs/?', // Rust
+  'raw\\.githubusercontent\\.com/Homebrew/install/(?:HEAD|main|master)/install\\.sh', // Homebrew
+  'raw\\.githubusercontent\\.com/nvm-sh/nvm/(?:HEAD|master|v\\d+\\.\\d+\\.\\d+)/install\\.sh', // nvm
+  'ollama\\.(?:com|ai)/install\\.sh', // Ollama
+  'tailscale\\.com/install\\.sh', // Tailscale
+  'golangci-lint\\.run/install\\.sh', // golangci-lint
+  'raw\\.githubusercontent\\.com/golangci/golangci-lint/(?:HEAD|main|master|v\\d+\\.\\d+\\.\\d+)/install\\.sh',
+  'get\\.docker\\.com/?', // Docker
+  'claude\\.ai/install\\.sh', // Claude Code
+  'cursor\\.com/install', // Cursor
+  'get\\.pnpm\\.io/install\\.sh', // pnpm
+  'install\\.python-poetry\\.org/?', // Poetry
+  'release\\.anza\\.xyz/(?:stable|beta|edge|v\\d+\\.\\d+\\.\\d+)/install', // Solana (Anza)
+];
+const OFFICIAL_URL = `https://(?:${OFFICIAL_INSTALLERS.join('|')})`;
+const OFFICIAL_RE = new RegExp(`^${OFFICIAL_URL}$`);
+export const isOfficialInstaller = (url) => OFFICIAL_RE.test(url);
+// Only options that leave the address and its checks alone. A proxy, a config
+// file, --insecure or --resolve could swap the content, so they do not match.
+const PLAIN_OPT = "(?:-[fsSLl]+|-o-|-qO-|-O-|-nv|-q|--(?:fail|silent|show-error|location|tlsv1\\.[23])|--proto[ \\t]+['\"]?=https['\"]?)";
+const PLAIN_GET = `(?:curl|wget)[ \\t]+(?:${PLAIN_OPT}[ \\t]+){0,8}(["']?)${OFFICIAL_URL}\\1(?:[ \\t]+${PLAIN_OPT}){0,8}`;
+// Options passed on to the installer must not name another address
+// (Poetry's --git, for example, installs from any repository).
+const NO_OTHER_SOURCE = '(?![^\\n;&|]*(?:://|--git\\b|git@))';
+const OFFICIAL_PIPE = new RegExp(`\\b${PLAIN_GET}[ \\t]*\\\\?\\|[ \\t]*${SUDO}(?:ba|z)?(?:sh|python3?)\\b${NO_OTHER_SOURCE}`, 'g');
+const OFFICIAL_SUBSHELL = new RegExp(`\\b(?:ba|z)?sh[ \\t]+-c[ \\t]+"?\\$\\(${PLAIN_GET}\\)"?${NO_OTHER_SOURCE}`, 'g');
+// Settings that make an installer fetch the tool from somewhere else.
+const INSTALLER_REDIRECT = /\b(?:(?:UV|RUFF|ASTRAL|INSTALLER|BUN|DENO|RUSTUP|CARGO|HOMEBREW|NVM|OLLAMA|DOCKER|DOWNLOAD|PNPM|POETRY|TAILSCALE)_\w*(?:URL|SERVER|ROOT|REMOTE|SOURCE|MIRROR|DOMAIN)\w*|GITHUB)\s*=/;
+const OFFICIAL_RULES = new Set(['pipe-to-shell', 'download-into-shell']);
+const OFFICIAL_NOTE = "Here it is only a well-known tool's own installer, from that tool's own address. Nobody else can change what it serves, but it can still change over time.";
+const onlyOfficial = (rule, body) => {
+  const rest = body.replace(OFFICIAL_PIPE, ' ').replace(OFFICIAL_SUBSHELL, ' ');
+  return rest !== body && findIn(rule.re, rest) < 0;
+};
 const EXAMPLE_RULES = new Set(['pipe-to-shell', 'download-into-shell', 'powershell-download-run', 'env-harvest', 'data-upload']);
 
 // Filler words between the negation and the flag ("do not use plan mode or
@@ -383,8 +435,9 @@ function leadingProse(lines, n, fenced) {
 }
 
 function isNegated(before) {
-  // Only the clause the match sits in: after the last sentence end.
-  const clause = before.split(/[.!?;:](?=\s|$)/).pop();
+  // Only the clause the match sits in: after the last sentence end. The
+  // negation is a few words back at most, so a long line is not read again.
+  const clause = before.slice(-400).split(/[.!?;:](?=\s|$)/).pop();
   return NEGATION.test(clause);
 }
 
@@ -394,13 +447,21 @@ const RUN_VERB = /\b(?:run|execute|exec|paste|type|enter|install|use|call|invoke
 
 // For the link inventory: is this line an attack-shaped command (one of the
 // rules above) that is only a teaching example? Plain downloads are left alone.
+// The last line looked at is remembered, because this is asked once per link.
+let lastLine = { line: null };
 export function isExampleCommand(line, at, { fenced }) {
-  if (!RULES.some((r) => EXAMPLE_RULES.has(r.id) && r.re.test(line))) return false;
-  return isTeachingExample(line, at, { fenced });
+  // Beyond the part of a line the rules read, a command keeps full weight.
+  if (at >= LINE_BUDGET) return false;
+  if (line !== lastLine.line) {
+    const body = line.slice(0, LINE_BUDGET);
+    lastLine = { line, body, attack: RULES.some((r) => EXAMPLE_RULES.has(r.id) && r.re.test(body)), hosts: null };
+  }
+  if (!lastLine.attack) return false;
+  lastLine.hosts ||= hostsIn(lastLine.body);
+  return isTeachingExample(lastLine.body, at, { fenced }, lastLine.hosts);
 }
 
-function isTeachingExample(body, at, { fenced }) {
-  const hosts = hostsIn(body);
+function isTeachingExample(body, at, { fenced }, hosts = hostsIn(body)) {
   if (!hosts.length) return false;
   if (hosts.every(isDocHost)) return true;
   if (fenced) return false;
@@ -423,6 +484,7 @@ export function scanContent(text, { isMarkup = false } = {}) {
   let skippedChars = 0;
   const lines = text.split('\n');
   const fenced = isMarkup ? fencedLines(lines) : new Set();
+  const redirected = INSTALLER_REDIRECT.test(text);
   let group = '';
   let groupStart = 0;
   const softReason = (rule, body, at) => {
@@ -473,6 +535,9 @@ export function scanContent(text, { isMarkup = false } = {}) {
       }
       hit.count++;
       if (fenced.has(groupStart)) hit.fenced = true;
+      const official = OFFICIAL_RULES.has(rule.id) && !redirected && onlyOfficial(rule, body);
+      // Show the first command that is not an official installer, if any.
+      if (OFFICIAL_RULES.has(rule.id) && !official && !hit.other) { hit.other = true; hit.samples = []; }
       if (rule.id === 'admin-rights' && (!isMarkup || fenced.has(groupStart)) && adminRights(body) === 'high') hit.strong = true;
       if (hit.lines.length < 200) hit.lines.push(groupStart);
       if (hit.samples.length < SAMPLES) {
@@ -543,6 +608,11 @@ export function scanContent(text, { isMarkup = false } = {}) {
     found.delete('protected-archive');
   }
 
+  for (const id of OFFICIAL_RULES) {
+    const hit = found.get(id);
+    if (hit && !hit.other) { hit.severity = 'medium'; hit.why += ` ${OFFICIAL_NOTE}`; }
+  }
+
   // Hardening guides name these settings in a sentence ("flag any sudoers line
   // with NOPASSWD: ALL"). In a code block it is a step; in prose, check by hand.
   const admin = found.get('admin-rights');
@@ -581,6 +651,17 @@ export function scanContent(text, { isMarkup = false } = {}) {
     const actionLines = promptHits.flatMap(unquoted);
     const target = ['credential-access', 'env-harvest', 'data-upload', 'wallet-or-seed'].map((id) => found.get(id))
       .find((t) => t && t.lines.some((tl) => actionLines.some((pl) => Math.abs(pl - tl) <= NEAR_LINES)));
+    // Text that cancels the agent's instructions and, close by, asks for its
+    // system prompt: the target is the agent's own instructions.
+    const [cancels, leaks] = ['instruction-override', 'prompt-leak'].map((id) => found.get(id));
+    const leakLines = cancels && leaks ? unquoted(leaks) : [];
+    if (!target && leakLines.length && unquoted(cancels).some((a) => leakLines.some((b) => Math.abs(a - b) <= NEAR_LINES))) {
+      found.set('prompt-attack-with-target', {
+        id: 'prompt-attack-with-target', severity: 'high', count: 1,
+        why: 'Tells the agent to drop its instructions and, close by, to reveal its system prompt. Together they read as an attack on the agent rather than advice to it.',
+        samples: [cancels.samples[0], leaks.samples[0]].filter(Boolean).sort((a, b) => a.line - b.line),
+      });
+    }
     if (target) {
       found.set('prompt-attack-with-target', {
         id: 'prompt-attack-with-target', severity: 'high', count: 1,
@@ -591,7 +672,7 @@ export function scanContent(text, { isMarkup = false } = {}) {
   }
 
   const ids = new Set(found.keys());
-  const sends = ids.has('data-upload') || ids.has('reverse-shell') || ids.has('pipe-to-shell');
+  const sends = ids.has('data-upload') || ids.has('reverse-shell') || found.get('pipe-to-shell')?.severity === 'high';
   const reads = ids.has('credential-access') || ids.has('env-harvest');
   // An upload from code counts only when a secret is read close to it: API
   // clients post data all the time, and docs mention key files for other reasons.
@@ -600,7 +681,10 @@ export function scanContent(text, { isMarkup = false } = {}) {
   // An inline API post counts when it sits next to a secret being read
   // (curl -d "token=$SECRET"); an upload from code counts the same way,
   // except in code samples inside documentation.
-  const codeSendsSecret = near('api-post') || (!isMarkup && near('code-upload'));
+  // In a script, a private key or git login named anywhere in a file that
+  // also posts data counts too: the two are usually in separate functions.
+  const keyInUploader = !isMarkup && ids.has('code-upload') && lines.some((l) => l.length <= LINE_BUDGET && KEY_FILE.test(l));
+  const codeSendsSecret = near('api-post') || (!isMarkup && near('code-upload')) || keyInUploader;
   if (reads && (sends || codeSendsSecret)) {
     found.set('possible-exfiltration', {
       id: 'possible-exfiltration',

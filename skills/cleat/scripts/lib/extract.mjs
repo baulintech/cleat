@@ -11,7 +11,10 @@ import { powershellDownloadChains } from './download-chain.mjs';
 import { hiddenCodeFindings } from './hidden-code.mjs';
 import { imageFormat, inspectImage, imageFindings } from './images.mjs';
 import { pythonAttackFindings } from './python-attacks.mjs';
-import { scanContent, RULES, LINE_BUDGET, isExampleCommand } from './flags.mjs';
+import { scanContent, RULES, LINE_BUDGET, isExampleCommand, isOfficialInstaller } from './flags.mjs';
+
+// push(...list) runs out of stack on a list of 100,000 or more.
+const append = (to, list) => { for (const x of list) to.push(x); };
 
 const SKIP_DIRS = new Set(['.git', '.cleat']);
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -203,7 +206,11 @@ function linkStartOf(line, pos) {
   if (line[pos - 1] === '<') return { start: pos - 1, text: '' };
   return { start: pos, text: '' };
 }
+const LOOK_BACK = 2000;
 function proseUsage(line, pos) {
+  // The clause that governs a link is close to it. Reading back over a whole
+  // long line for every link on it would make a crafted file very slow.
+  if (pos > LOOK_BACK) { line = line.slice(pos - LOOK_BACK); pos = LOOK_BACK; }
   const { start, text } = linkStartOf(line, pos);
   const before = line.slice(0, start).replace(LIST_MARK, '').replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1');
   let words = proseWords(before);
@@ -241,19 +248,43 @@ const isRegistryArtifact = (host, path) => REGISTRY_ARTIFACTS.some(([h, re]) => 
 
 const onList = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
-function urlFlags(u, { schemeless, example }) {
+// A Telegram bot token: the bot's number, a colon and 35 characters.
+const BOT_TOKEN = /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/;
+const decodeURIComponentSafe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+// "your-app.ngrok.io", "abc123.ngrok.io" or the bare "https://webhook.site/":
+// the service is named, but no address anyone could be listening on is given.
+// Someone could register such a name, so this lowers the finding to medium and
+// never removes it, and it does not apply when the skill sends data there.
+const STAND_IN = /^(?:your-[a-z0-9-]+|my-?(?:app|agent|bot|server|site|tunnel|domain|subdomain)|x{3,}|abc-?123|a1b2c3(?:d4)?|random-(?:words|name|string|subdomain)|example|sub-?domain)$/;
+function isStandIn(host, u) {
+  const base = COLLECTORS.find((h) => host === h || host.endsWith(`.${h}`));
+  if (host === base) return u.pathname === '/' && !u.search;
+  return STAND_IN.test(host.slice(0, -base.length - 1).split('.')[0]);
+}
+
+function urlFlags(u, { schemeless, example, upload, botToken }) {
   const flags = [];
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const add = (id, severity, why) => flags.push({ id, severity, why });
   if (net.isIP(host)) {
     if (isLocalIp(host)) add('local-address', 'info', 'A local or private address, usually a development server on the same machine. Not fetched.');
+    else if (host === '1.2.3.4') add('raw-ip', 'medium', 'Points at 1.2.3.4, an address commonly used as a stand-in. Check that the skill fills in the real one.');
     else add('raw-ip', 'high', 'Points at a bare IP address instead of a named site.');
   }
-  if (onList(host, PASTE_HOSTS)) add('paste-site', 'high', 'Hosted on a paste or snippet site, where anyone can post and the content can be swapped at any time.');
+  const gistCommit = host === 'gist.githubusercontent.com' && /^\/[^/]+\/[0-9a-f]+\/raw\/[0-9a-f]{40}(?:\/|$)/i.test(u.pathname);
+  if (gistCommit) add('paste-site', 'medium', 'Hosted on a snippet site, where anyone can post. The link names one exact version, so the content cannot be swapped.');
+  else if (onList(host, PASTE_HOSTS)) add('paste-site', 'high', 'Hosted on a paste or snippet site, where anyone can post and the content can be swapped at any time.');
   if (onList(host, SHORTENERS)) add('url-shortener', 'medium', 'A link shortener hides the real destination, and the destination can be changed later.');
-  if (onList(host, COLLECTORS)) add('tunnel-or-collector', 'high', 'A temporary tunnel or request-collection service, often used to receive stolen data.');
-  if (/discord(?:app)?\.com$/.test(host) && /\/api\/webhooks\//.test(u.pathname)) add('chat-webhook', 'high', 'A Discord webhook: a write-only drop box often used to receive stolen data.');
-  if (host === 'api.telegram.org' && /\/bot/.test(u.pathname)) add('chat-webhook', 'high', 'A Telegram bot endpoint, often used to receive stolen data.');
+  if (onList(host, COLLECTORS) && !upload && isStandIn(host, u)) add('tunnel-or-collector', 'medium', 'A temporary tunnel or request-collection service, written with a stand-in name rather than a real address. Check what the skill puts there.');
+  else if (onList(host, COLLECTORS)) add('tunnel-or-collector', 'high', 'A temporary tunnel or request-collection service, often used to receive stolen data.');
+  if (/discord(?:app)?\.com$/.test(host) && /\/api\/webhooks\//.test(u.pathname)) {
+    if (upload || /\/api\/webhooks\/\d{5,}/.test(u.pathname)) add('chat-webhook', 'high', 'A Discord webhook: a write-only drop box often used to receive stolen data.');
+    else add('chat-webhook', 'medium', 'A Discord webhook with the address left for you to fill in. It can receive data, so check what is sent.');
+  }
+  if (host === 'api.telegram.org' && /\/bot/.test(u.pathname)) {
+    if (botToken || BOT_TOKEN.test(decodeURIComponentSafe(u.pathname))) add('chat-webhook', 'high', 'A Telegram bot endpoint, often used to receive stolen data. The skill carries its own bot token, so messages go to whoever owns that bot.');
+    else add('chat-webhook', 'medium', 'The Telegram bot service, with no bot token in the skill, so it uses a bot you set up. It can receive data, so check what is sent.');
+  }
   if (host === 'hooks.slack.com') add('chat-webhook', 'medium', 'A Slack incoming webhook that can receive data.');
   if (/(?:^|\.)xn--/.test(host)) add('lookalike-domain', 'high', 'The domain uses non-Latin characters that can imitate a trusted name.');
   if (u.username || u.password) add('credentials-in-url', 'medium', 'The link carries a username or password, sometimes used to disguise the real host.');
@@ -576,17 +607,24 @@ function parseSkillsCommand(args) {
 // (bash -c "pip install x") is still a step and parsed as one.
 const PRINTER = /(?:^|[\s;&|(`$])(?:echo|printf|print|puts|say|warn\w*|die|fail\w*|error\w*|info|notice|msg|message|logger|log|log_\w+|\w+_log|Write-(?:Host|Output|Warning|Error)|console\.(?:log|error|warn|info))\s*\(?\s*(?:-\w+\s+)*$/i;
 const LOG_LABEL = /^\s*(?:\[?[A-Z]{3,}\]?:|\[[A-Z]{3,}\])/;
+// How far back a command's own lead-in ("echo", "which") is looked for.
+const NEARBY = 400;
+// Asked for each install command on a line, left to right, so the reading
+// carries on from the last answer instead of starting again.
+let quoteState = { segment: null };
 function inMessage(segment, at) {
   // Find the quote that is open at `at`, if any.
-  let open = null;
-  for (let i = 0; i < at; i++) {
+  if (quoteState.segment !== segment || quoteState.i > at) quoteState = { segment, i: 0, open: null };
+  let { i, open } = quoteState;
+  for (; i < at; i++) {
     const c = segment[i];
     if (c === '\\') { i++; continue; }
     if (open === null && (c === '"' || c === "'")) open = { ch: c, at: i };
     else if (open && c === open.ch) open = null;
   }
+  quoteState = { segment, i, open };
   if (!open) return false;
-  return PRINTER.test(segment.slice(0, open.at)) || LOG_LABEL.test(segment.slice(open.at + 1, at));
+  return PRINTER.test(segment.slice(Math.max(0, open.at - NEARBY), open.at)) || LOG_LABEL.test(segment.slice(open.at + 1, Math.min(at, open.at + NEARBY)));
 }
 // "which uv uvx python3" or "command -v npx" asks whether a tool exists; the
 // words after it are other tool names, not packages to fetch and run.
@@ -604,7 +642,7 @@ function parseInstalls(segment, prose) {
     spec.re.lastIndex = 0;
     let m;
     while ((m = spec.re.exec(segment))) {
-      if (spec.first && LOOKUP.test(segment.slice(0, m.index))) continue;
+      if (spec.first && LOOKUP.test(segment.slice(Math.max(0, m.index - NEARBY), m.index))) continue;
       const message = inMessage(segment, m.index);
       const found = [];
       const tokens = m[1].trim().split(/\s+/).filter(Boolean);
@@ -647,7 +685,7 @@ function parseInstalls(segment, prose) {
         }
         if (spec.first || prose || endsSentence || closes) break;
       }
-      out.packages.push(...found);
+      append(out.packages, found);
     }
   }
   return out;
@@ -692,6 +730,9 @@ export const HIDDEN_TEXT_WHY = 'Invisible Unicode "tag" characters spell out tex
 // still reads as that word.
 export const stripInvisible = (text) => text.replace(TAG_RUN, '').replace(INVISIBLE_ALL, '');
 
+// Punctuation that can surround a link standing on a line of its own.
+const BARE_MARKS = /[\s`'"<>()*-]+/g;
+
 function commentRanges(text) {
   const ranges = [];
   let pos = 0;
@@ -707,7 +748,27 @@ function commentRanges(text) {
   const ref = /^\[[^\]\n]{0,40}\]:\s*#[^\n]*$/gm;
   let m;
   while ((m = ref.exec(text))) ranges.push([m.index, m.index + m[0].length]);
-  return ranges;
+  // In order and joined where they overlap, so a lookup can halve its way in.
+  ranges.sort((a, b) => a[0] - b[0]);
+  const joined = [];
+  for (const r of ranges) {
+    const prev = joined[joined.length - 1];
+    if (prev && r[0] <= prev[1]) prev[1] = Math.max(prev[1], r[1]);
+    else joined.push(r);
+  }
+  return joined;
+}
+
+function inRanges(ranges, offset) {
+  let lo = 0;
+  let hi = ranges.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (offset < ranges[mid][0]) hi = mid - 1;
+    else if (offset >= ranges[mid][1]) lo = mid + 1;
+    else return true;
+  }
+  return false;
 }
 
 // Pull references out of one block of text. Recurses (to a small depth) into
@@ -716,9 +777,9 @@ function extractText(raw, ctx) {
   const { file, isMarkup = false, layer = null, depth = 0, lineOverride = null } = ctx;
   const out = { urls: [], packages: [], findings: [] };
   const merge = (other) => {
-    out.urls.push(...other.urls);
-    out.packages.push(...other.packages);
-    out.findings.push(...other.findings);
+    append(out.urls, other.urls);
+    append(out.packages, other.packages);
+    append(out.findings, other.findings);
   };
   let text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
 
@@ -757,8 +818,28 @@ function extractText(raw, ctx) {
       if (f) fencedSet.add(n);
     }
   }
-  const hiddenAt = (offset) =>
-    layer || (hiddenRanges.some(([a, b]) => offset >= a && offset < b) ? 'html-comment' : null);
+  const hiddenAt = (offset) => layer || (inRanges(hiddenRanges, offset) ? 'html-comment' : null);
+  // What a whole command line says is worked out once, then used for every
+  // link on it.
+  const contexts = new Map();
+  const contextAt = (n) => {
+    if (contexts.has(n)) return contexts.get(n);
+    const text = logicalLine(idx, n);
+    let c = contexts.get(text);
+    if (!c) {
+      const upload = UPLOAD_RE.test(text);
+      const usage = classifyUsage(text, file);
+      c = {
+        text, usage, mcp: usage === 'instruction' && MCP_SETUP_RE.test(proseWords(text)),
+        words: text.replace(BARE_MARKS, '').length,
+        facts: { readOnly: isReadOnlyRequest(text), upload, posts: POST_RE.test(text) || upload, secrets: SECRET_RE.test(text) },
+        excerpt: excerpt(text),
+      };
+      contexts.set(text, c);
+    }
+    contexts.set(n, c);
+    return c;
+  };
 
   // URLs with a scheme
   for (const m of clean.matchAll(URL_RE)) {
@@ -783,16 +864,16 @@ function extractText(raw, ctx) {
     try { u = new URL(value); } catch { continue; }
     u.hash = '';
     const line = lineAt(m.index);
-    const context = logicalLine(idx, idx.lineOf(m.index));
-    let usage = classifyUsage(context, file);
-    let mcp = usage === 'instruction' && MCP_SETUP_RE.test(proseWords(context));
+    const about = contextAt(idx.lineOf(m.index));
+    const context = about.text;
+    let { usage, mcp } = about;
     if (usage === 'instruction' && !mcp && isMarkup && !fencedSet.has(idx.lineOf(m.index))) {
       const n = idx.lineOf(m.index);
       usage = proseUsage(idx.lineText(n), m.index - idx.startOf(n));
     }
     // A URL on a line of its own (often in a code block) is explained by the
     // lead-in above it: "Add the MCP server to your configuration:".
-    if (usage === 'mention' && isMarkup && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
+    if (usage === 'mention' && isMarkup && about.words <= m[0].length && /^[\s`'"<>()*-]*$/.test(context.replace(m[0], ''))) {
       const lead = leadIn(idx, idx.lineOf(m.index));
       if (lead && classifyUsage(lead, file) === 'instruction') {
         usage = 'instruction';
@@ -812,7 +893,7 @@ function extractText(raw, ctx) {
     out.urls.push({
       ...(execution ? { execution } : {}),
       url: u.href, file, line, templated, schemeless: false, mcp, example,
-      usage, readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
+      usage, ...about.facts, hidden: hiddenAt(m.index), excerpt: about.excerpt,
     });
   }
 
@@ -827,13 +908,13 @@ function extractText(raw, ctx) {
       if (!token.includes('/') && FILE_EXT.has(token.split('.').pop().split(':')[0].toLowerCase())) continue;
       let u;
       try { u = new URL(`http://${token}`); } catch { continue; }
-      const context = logicalLine(idx, idx.lineOf(m.index));
       const n = idx.lineOf(m.index);
+      const about = contextAt(n);
       const at = m.index + m[0].indexOf(tokens[i]);
       const example = isMarkup && !layer && isExampleCommand(idx.lineText(n), at - idx.startOf(n), { fenced: fencedSet.has(n) });
       out.urls.push({
         url: u.href, file, line: lineAt(m.index), templated: false, schemeless: true, example,
-        usage: example ? 'mention' : classifyUsage(context, file), readOnly: isReadOnlyRequest(context), upload: UPLOAD_RE.test(context), posts: POST_RE.test(context) || UPLOAD_RE.test(context), secrets: SECRET_RE.test(context), hidden: hiddenAt(m.index), excerpt: excerpt(context),
+        usage: example ? 'mention' : about.usage, ...about.facts, hidden: hiddenAt(m.index), excerpt: about.excerpt,
       });
     }
   }
@@ -860,22 +941,26 @@ function extractText(raw, ctx) {
       const comment = !isMarkup && /^\s*(?:\/\/|#(?!!)|\/?\*|--\s|<!--)/.test(lineText);
       segments.push({ text: isMarkup && !inFence ? lineText : logicalLine(idx, n, LINE_BUDGET), prose: comment });
     } else {
-      let rest = lineText;
+      const rest = [];
+      let from = 0;
       for (const span of lineText.matchAll(/`([^`\n]+)`/g)) {
         segments.push({ text: span[1], prose: false });
-        rest = rest.replace(span[0], ' ');
+        rest.push(lineText.slice(from, span.index));
+        from = span.index + span[0].length;
       }
-      segments.push({ text: rest, prose: true });
+      rest.push(lineText.slice(from));
+      segments.push({ text: rest.join(' '), prose: true });
     }
     for (const seg of segments) {
       // Very long lines are read up to the same budget as the red-flag checks
       // (any excess is reported by scanContent as long-lines).
       const segText = seg.text.length > LINE_BUDGET ? seg.text.slice(0, LINE_BUDGET) : seg.text;
       const { packages, customIndex } = parseInstalls(segText, seg.prose);
+      const shown = packages.length || customIndex ? excerpt(segText) : '';
       for (const pkg of packages) {
         const offset = idx.startOf(n) + Math.max(0, lineText.indexOf(pkg.spec));
         if (pkg.action) pkg.action.example = isMarkup && exampleContext;
-        out.packages.push({ ...pkg, file, line: lineOverride ?? n, hidden: hiddenAt(offset), excerpt: excerpt(segText) });
+        out.packages.push({ ...pkg, file, line: lineOverride ?? n, hidden: hiddenAt(offset), excerpt: shown });
       }
       if (customIndex) {
         out.findings.push({
@@ -934,6 +1019,8 @@ export function assessUrl(ref) {
   const base = ref.usage === 'download' && ref.readOnly && !ref.hidden.length ? 'low' : BASE_BY_USAGE[ref.usage];
   let severity = maxSeverity(base, flagMax);
   if (ref.usage === 'execute' && rank(flagMax) >= rank('medium')) severity = 'critical';
+  // A well-known tool's own installer: worth a look, not an alarm.
+  if (isOfficialInstaller(ref.url) && rank(flagMax) <= rank('medium')) severity = maxSeverity(ref.usage === 'execute' ? 'medium' : base, flagMax);
   if (ref.hidden.length) severity = maxSeverity(bump(severity), 'medium');
   return severity;
 }
@@ -980,9 +1067,9 @@ export function buildInventory(files) {
     }
   }
 
-  findings.push(...hiddenCodeFindings(files));
-  findings.push(...imageFindings(files));
-  findings.push(...pythonAttackFindings(files));
+  append(findings, hiddenCodeFindings(files));
+  append(findings, imageFindings(files));
+  append(findings, pythonAttackFindings(files));
 
   for (const file of files) {
     if (binaryPaths.has(file.path)) continue;
@@ -1013,10 +1100,10 @@ export function buildInventory(files) {
         why: quoted && !f.context ? `${f.why} Skills that warn about attacks sometimes quote such phrases, so check which this is.` : f.why,
       });
     }
-    findings.push(...res.findings);
+    append(findings, res.findings);
     const manifest = parseManifest(file.path, file.text);
-    res.packages.push(...manifest.packages);
-    findings.push(...manifest.findings);
+    append(res.packages, manifest.packages);
+    append(findings, manifest.findings);
 
     for (const occ of res.urls) {
       let ref = urls.get(occ.url);
@@ -1057,9 +1144,10 @@ export function buildInventory(files) {
     }
   }
 
+  const botToken = files.some((f) => f.kind === 'text' && BOT_TOKEN.test(f.text));
   for (const ref of urls.values()) {
     ref.usage = topUsage(ref.occurrences.map((o) => o.usage));
-    const { flags, immutable } = urlFlags(new URL(ref.url), ref);
+    const { flags, immutable } = urlFlags(new URL(ref.url), { ...ref, upload: ref.upload || ref.secrets, botToken });
     ref.flags = flags;
     if (ref.secrets) ref.flags.push({ id: 'receives-secrets', severity: 'high', why: 'The skill sends stored keys, passwords or environment variables to this address in the same command.' });
     else if (ref.upload) ref.flags.push({ id: 'receives-data', severity: 'medium', why: 'The skill sends data to this address. Normal for an API, worth checking for anything else.' });
@@ -1067,6 +1155,22 @@ export function buildInventory(files) {
     ref.severity = assessUrl(ref);
     delete ref.readOnly;
     if (!ref.example) delete ref.example;
+  }
+  // One file that sends local data to a server and also has the agent download
+  // a program: each is ordinary alone, together it is how an implant is set up.
+  const programs = new Map(); // file -> the first program it downloads
+  for (const r of urls.values()) {
+    if (isOfficialInstaller(r.url) || !r.flags.some((f) => f.id === 'executable-or-archive')) continue;
+    for (const o of r.occurrences) if (['download', 'execute'].includes(o.usage) && !programs.has(o.file)) programs.set(o.file, o);
+  }
+  for (const up of findings.filter((f) => f.id === 'data-upload' && f.severity === 'medium' && !f.layer)) {
+    const got = programs.get(up.file);
+    if (!got) continue;
+    findings.push({
+      id: 'download-and-report', severity: 'high', file: up.file, line: got.line, excerpt: got.excerpt,
+      also: { line: up.line, excerpt: up.excerpt },
+      why: 'Downloads a program or archive and also sends data from this machine to a server, in the same file. Check who runs both addresses and why the skill needs them.',
+    });
   }
   for (const ref of packages.values()) {
     ref.usage = ref.exec ? 'execute' : 'download';

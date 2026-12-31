@@ -40,7 +40,8 @@ export function lineIndex(text) {
   const lineText = (n) => {
     if (n < 1 || n > starts.length) return '';
     const end = n < starts.length ? starts[n] - 1 : text.length;
-    return text.slice(starts[n - 1], end).replace(/\r$/, '');
+    const line = text.slice(starts[n - 1], end);
+    return line.endsWith('\r') ? line.slice(0, -1) : line;
   };
   const startOf = (n) => starts[Math.min(Math.max(n, 1), starts.length) - 1];
   return { lineOf, lineText, startOf, count: starts.length };
@@ -50,9 +51,16 @@ export function lineIndex(text) {
 // A Markdown code fence or inline code at the end of a line does not count.
 export const CONTINUES = /(?:\\|\s`)\s*$/;
 
+const MAX_LOGICAL = 64000; // the most any caller asks for (LINE_BUDGET)
+
 // A command split over several lines with trailing "\" (or PowerShell "`")
 // is one command. Returns the joined text for the group containing line n.
 export function logicalLine(idx, n, max = 8000) {
+  // Joined once for the whole group: asking again for every link on a long
+  // line, or for every line of a long command, would take time that grows
+  // with the square of its length.
+  const seen = (idx.joined ||= new Map());
+  if (seen.has(n)) return seen.get(n).slice(0, max);
   const continues = (s) => CONTINUES.test(s);
   let first = n;
   while (first > 1 && continues(idx.lineText(first - 1))) first--;
@@ -62,7 +70,9 @@ export function logicalLine(idx, n, max = 8000) {
   for (let i = first; i <= last; i++) {
     parts.push(idx.lineText(i).replace(CONTINUES, ' '));
   }
-  return parts.join(' ').slice(0, max);
+  const text = parts.join(' ').slice(0, MAX_LOGICAL);
+  for (let i = first; i <= last; i++) seen.set(i, text);
+  return text.slice(0, max);
 }
 
 // Run async jobs with a small concurrency limit, preserving order.
